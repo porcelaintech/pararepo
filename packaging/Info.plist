@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>local.pararepo.dashboard</string>
+  <key>CFBundleName</key><string>Pararepo</string>
+  <key>CFBundleDisplayName</key><string>Pararepo</string>
+  <key>CFBundleExecutable</key><string>Pararepo</string>
+  <key>CFBundleIconFile</key><string>Pararepo.icns</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>PACKAGE_VERSION</string>
+  <key>CFBundleVersion</key><string>PACKAGE_VERSION</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+  <key>LSMinimumSystemVersion</key><string>MINIMUM_MACOS_VERSION</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict></plist>

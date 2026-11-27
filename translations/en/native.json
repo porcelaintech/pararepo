@@ -1,0 +1,53 @@
+{
+  "packaging/Info.plist": {
+    "<key>CFBundleDisplayName</key>": "<key>CFBundleDevelopmentRegion</key><string>en</string>\n  <key>CFBundleLocalizations</key><array><string>en</string></array>\n  <key>CFBundleDisplayName</key>"
+  },
+  "packaging/Pararepo.swift": {
+    "找不到 Pararepo 应用资源。": "Pararepo could not find its application resources.",
+    "Pararepo 服务启动失败。": "The Pararepo service could not start.",
+    "无法加载本机工作区。": "The local workspace could not load.",
+    "请将 Pararepo 拖入「应用程序」后打开。若旧版位于个人「应用程序」文件夹，请把新版拖入同一文件夹替换旧版。": "Drag Pararepo to Applications, then open it from there. If your previous copy is in your personal Applications folder, replace it in that folder.",
+    "请先安装 Pararepo": "Install Pararepo first",
+    "本机工作区地址无效。": "The local workspace address is invalid.",
+    "窗口验证超时。": "The window check timed out.",
+    "\"关闭\"": "\"Close\"",
+    "请重新打开 Pararepo。": "Please reopen Pararepo.",
+    "工作区未在应用窗口内加载。": "The workspace did not load in the application window.",
+    "退出 Pararepo": "Quit Pararepo",
+    "\"编辑\"": "\"Edit\"",
+    "\"拷贝\"": "\"Copy\"",
+    "\"粘贴\"": "\"Paste\"",
+    "\"全选\"": "\"Select All\"",
+    "\"窗口\"": "\"Window\"",
+    "\"关闭窗口\"": "\"Close Window\""
+  },
+  "packaging/manage.mjs": {
+    "安装位置已被其他文件或应用占用。请选择其他位置或先保留原文件。": "Another file or application occupies the install location. Choose another location or move the existing item to a safe place.",
+    "另一次安装操作尚未结束，或安装目录不可写。": "Another installation is in progress, or you do not have write access to the install folder.",
+    "尚无可核验的旧版应用备份。": "No verified backup of a previous version is available.",
+    "无法识别的安装选项。": "Unknown installer option.",
+    "此包适用于 Apple Silicon Mac。": "This package requires a Mac with Apple silicon.",
+    "无效的应用安装位置。": "Invalid application install location.",
+    "应用已安装在 ": "Pararepo is installed at ",
+    "已恢复 Pararepo ": "Restored Pararepo ",
+    "，项目与历史仍保留。": ". Your projects and history have been preserved.",
+    "暂时无法核对已连接的 Agent。应用保持安装状态。": "Pararepo could not check your agent connections. The app is still installed.",
+    "已发现接入配置冲突。请先在本机 Agent 设置中核对，应用保持安装状态。": "Agent connection settings conflict. Review your local agent settings, then try again. The app is still installed.",
+    "yes|y|是": "yes|y|\\u662f",
+    "已配置 ": "Configured agents: ",
+    ".join('、')": ".join(', ')",
+    "。一并断开 Pararepo 自己的接入并移除应用？[y/N] ": ". Disconnect these agents from Pararepo and remove the app? [y/N] ",
+    "请在本机设置页断开已配置的 Agent，再移除应用。": "Disconnect the configured agents in local settings, then remove the app.",
+    "应用已退出安装位置。可用“恢复上一版”还原，仓库和历史仍保留。": "Pararepo has been removed. Run Restore Previous Version to restore it. Your repositories and history have been preserved.",
+    "尚未安装此应用。": "Pararepo is not installed.",
+    "未知安装操作。": "Unknown installer command."
+  },
+  "packaging/open.mjs": {
+    "Pararepo 服务正在结束当前操作，请稍候重试。": "The Pararepo service is finishing its current operation. Try again shortly.",
+    "另一个已安装的 Pararepo 正在运行，请退出后再打开此版本。": "Another copy of Pararepo is running. Quit it, then open this version.",
+    "Pararepo 服务身份或版本与当前应用不一致。": "The running Pararepo service has a different process ID or version from the one this app started."
+  },
+  "packaging/dmg-smoke.mjs": {
+    "请将 Pararepo 拖入": "Drag Pararepo to Applications"
+  }
+}

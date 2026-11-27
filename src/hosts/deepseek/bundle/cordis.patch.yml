@@ -1,0 +1,3 @@
+- insert:
+    - id: pararepo-native-host
+      name: '@pararepo/deepseek-host'

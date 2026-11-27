@@ -1,0 +1,33 @@
+.catalog-sidebar .global-nav {
+  width: 100%; max-width: 198px; justify-content: flex-start; gap: .5rem;
+  appearance: none; background: var(--sidebar-paper);
+}
+.catalog-sidebar .global-nav[aria-current="page"] { background: var(--soft); }
+@media (hover: hover) {
+  .catalog-sidebar .global-nav:hover { background: var(--line); }
+}
+.catalog-sidebar .global-nav svg { color: var(--muted); }
+.global-workbench { min-width: 0; max-width: 56rem; }
+.global-workbench button:is([aria-pressed], [aria-expanded]) {
+  appearance: none; background: var(--paper);
+}
+.global-workbench button:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--soft); }
+@media (hover: hover) {
+  .global-workbench button:is([aria-pressed], [aria-expanded]):hover { background: var(--line); }
+}
+.global-workbench .global-section-heading { margin-bottom: 0; min-height: 32px; }
+.global-section-heading h2 { min-width: 0; flex: 0 1 auto; }
+.global-section-heading h2 svg { flex: none; }
+.global-section-heading h2 button { display: flex; max-width: 100%; gap: .35rem; align-items: center; }
+.global-section-heading h2 button:hover { text-decoration: underline; text-underline-offset: 2px; }
+.global-rail { max-block-size: none; overflow: visible; margin-top: .35rem; }
+.global-rail .board-rail-head { padding-bottom: .4rem; }
+.global-rail .board-work-name .board-text { max-width: none; }
+.global-rail .board-work-name small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.global-running { list-style: none; padding: 0; margin: 0; }
+.global-lane { min-width: 0; border-top: 1px solid var(--line); margin-top: .75rem; padding-top: .25rem; }
+.global-other { margin: .75rem 0; max-width: 42rem; }
+.global-other .board-text { max-width: none; }
+@media (max-width: 540px) {
+  .global-rail { --rail-title-width: 44%; }
+}

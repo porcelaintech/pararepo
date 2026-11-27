@@ -1,0 +1,52 @@
+/* Tailwind v4 utilities for the ReUI tree. Keep the rest of the workspace's reset intact. */
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme inline {
+  --color-muted: var(--soft);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-primary: var(--ink);
+  --color-primary-foreground: var(--surface);
+  --color-background: var(--background);
+  --color-foreground: var(--ink);
+  --color-muted-foreground: var(--muted);
+  --color-border: var(--line);
+  --color-accent: var(--green-soft);
+  --color-accent-foreground: var(--ink);
+  --color-ring: var(--muted);
+}
+.catalog-sidebar > .mx-auto { width:100%; max-width:100%; }
+.catalog-sidebar { --background:var(--sidebar-paper); --border:var(--line); }
+
+/* Tailwind's button reset, limited to the official component. */
+@layer theme {
+  :where([data-slot="tree-item"]) {
+    appearance: none;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+    background: transparent;
+    text-align: inherit;
+  }
+}
+
+.catalog-sidebar [aria-current="page"] [data-slot="tree-item-label"]:not(:hover) { background:var(--sidebar-paper); }
+
+/* Root repositories start in the disclosure column. Children keep the ReUI indentation. */
+.catalog-sidebar [role="treeitem"][aria-level="1"][data-folder="false"] > [data-slot="tree-item-label"] {
+  padding-inline-start: calc(var(--spacing) * 2);
+}
+
+/* Supply the registry's border reset inside the card without resetting form controls. */
+@layer theme {
+  :where(.catalog-actions [data-slot^="card"], .catalog-actions [data-slot="button"]) {
+    border:0 solid var(--line);
+  }
+}
+
+.repo-context-menu {
+  min-width:112px; padding:3px; border:1px solid var(--line); border-radius:6px;
+  background:var(--surface); color:var(--ink); box-shadow:0 3px 12px rgb(0 0 0 / 12%);
+}

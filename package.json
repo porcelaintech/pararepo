@@ -1,0 +1,21 @@
+{
+  "name": "pararepo",
+  "version": "0.2.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Local-first repository governance for native agent sessions",
+  "bin": {
+    "pararepo": "bin/pararepo"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "codex:ui": "codex -c 'mcp_servers.affectui.url=\"https://www.affectui.com/api/mcp\"'",
+    "build:ui": "npm --prefix ui run build",
+    "test": "node --test test/*.test.ts",
+    "start": "node src/cli.ts serve"
+  }
+}

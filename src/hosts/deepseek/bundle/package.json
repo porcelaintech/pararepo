@@ -1,0 +1,9 @@
+{
+  "name": "@pararepo/deepseek-host",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./index.js", "./locale/*.json": "./locale/*.json" },
+  "files": ["index.js", "runtime.json", "locale", "cordis.patch.yml"],
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+}

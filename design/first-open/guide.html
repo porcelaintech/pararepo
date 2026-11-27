@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Pararepo 安装指南</title>
+<!-- Print locally with Chromium using CSS page size, background graphics and no headers.
+     Attach the image notice to the printed PDF before distributing:
+     pdfattach printed.pdf design/first-open/NOTICE.txt packaging/first-open.pdf -->
+<style>
+  @page { size: A5; margin: 0; }
+  * { box-sizing: border-box; }
+  body { width: 148mm; margin: 0; padding: 28px 32px; color: #17221c; font: 15px/1.65 "PingFang SC", "Noto Sans CJK SC", sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid #c4d1ca; color: #4b5c52; font-size: 13px; }
+  .brand { display: flex; align-items: center; gap: 5px; color: #17221c; font: 600 19px/1 Arial, sans-serif; }
+  .brand img { width: 30px; height: 30px; }
+  h1, h2, h3, p, figure { margin: 0; }
+  h1 { font-size: 30px; line-height: 1.3; letter-spacing: -.8px; margin: 23px 0 7px; }
+  .intro { font-size: 16px; }
+  .condition { margin-top: 24px; padding: 12px 16px; background: #ecf3ee; border-radius: 8px; }
+  h2 { font-size: 19px; line-height: 1.5; }
+  .condition p, footer { font-size: 13px; }
+  ol { padding: 0; margin: 0; list-style: none; counter-reset: action; }
+  li { counter-increment: action; display: grid; grid-template-columns: 24px 1fr 195px; gap: 10px; align-items: center; padding: 21px 0; border-bottom: 1px solid #d3ded6; }
+  li::before { content: counter(action); justify-self: start; align-self: start; margin-top: 2px; height: 23px; width: 23px; line-height: 21px; text-align: center; border: 1px solid #337554; border-radius: 50%; color: #23573e; font-family: Arial, sans-serif; }
+  h3 { font-size: 17px; line-height: 1.6; }
+  li p { margin-top: 4px; font-size: 14px; }
+  .shot { width: 195px; position: relative; overflow: hidden; border-radius: 5px; background: #303337; }
+  .shot img { position: absolute; display: block; height: auto; max-width: none; }
+  .shot i { position: absolute; border: 2px solid #ffcc56; border-radius: 16px; }
+  .alert { height: 41px; }
+  .alert img { width: 209.82px; left: -6px; top: -140px; }
+  .alert i { left: 7px; top: 10px; width: 88px; height: 24px; }
+  .settings { height: 77px; }
+  .settings img { width: 398px; left: -192px; top: -214px; }
+  .settings i { left: 120px; top: 50px; width: 63px; height: 22px; border-radius: 5px; }
+  .confirm { height: 89px; }
+  .confirm img { width: 226px; left: -15px; top: -167px; }
+  .confirm i { left: 1px; top: 30px; width: 184px; height: 25px; }
+  footer { margin-top: 16px; color: #435449; }
+  footer a { color: #24573e; white-space: nowrap; }
+</style>
+</head>
+<body>
+<header><span class="brand"><img src="../../ui/src/assets/pararepo-mark.svg" alt="">Pararepo</span><span>macOS 安装指南</span></header>
+<main>
+  <h1>首次打开 Pararepo</h1>
+  <p class="intro">打开安装包，将 <b>Pararepo</b> 拖到「应用程序」（Applications），再从该文件夹双击打开。</p>
+  <section aria-labelledby="blocked">
+    <div class="condition"><h2 id="blocked">如果 Mac 提示无法验证 Pararepo</h2><p>请先确认安装包来自你信任的渠道。</p></div>
+    <ol>
+      <li>
+        <div><h3>点「完成」关闭提醒</h3></div>
+        <figure class="shot alert"><img src="blocked.png" alt="提醒底部的「完成」按钮"><i></i></figure>
+      </li>
+      <li>
+        <div><h3>前往「隐私与安全性」</h3><p>从苹果菜单打开「系统设置」，进入此页。在「安全性」下点 Pararepo 旁的「仍要打开」。</p></div>
+        <figure class="shot settings"><img src="settings.png" alt="安全性设置中，拦截记录右侧的「仍要打开」按钮"><i></i></figure>
+      </li>
+      <li>
+        <div><h3>确认打开 Pararepo</h3><p>点「仍要打开」或「打开」。若系统要求验证，使用触控 ID 或 Mac 登录密码。</p></div>
+        <figure class="shot confirm"><img src="confirm.png" alt="确认窗口中的「仍要打开」按钮"><i></i></figure>
+      </li>
+    </ol>
+  </section>
+  <footer><b>没看到按钮？</b>从「应用程序」再双击一次 Pararepo，然后回到设置。<a href="https://support.apple.com/zh-cn/102445">Apple 帮助</a></footer>
+</main>
+</body>
+</html>
+

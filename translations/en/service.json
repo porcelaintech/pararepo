@@ -1,0 +1,128 @@
+{
+  "src/archive.ts": {
+    "macOS 安装包": "macOS installer",
+    "安装包文件清单": "Installer manifest"
+  },
+  "src/desktop-release.ts": {
+    "已验证本机安装": "Local installation verified",
+    "本机安装回执（含本批与在途需求）": "Local installation receipt (included and pending requirements)"
+  },
+  "src/evidence.ts": {
+    "验证环境：${receipt.context.environmentId}。": "Verification environment: ${receipt.context.environmentId}.",
+    "约定的检查已通过。": "The required checks passed.",
+    "验证尚待完成。": "Verification is pending.",
+    "本次验证未通过。": "Verification failed.",
+    "${check.metric.name}：${check.metric.value.toFixed(1)} ms。": "${check.metric.name}: ${check.metric.value.toFixed(1)} ms.",
+    "check.label + '：'": "check.label + ': '"
+  },
+  "src/hosts/deepseek/bundle/locale/zh.json": {
+    "将当前会话绑定到需求工作副本，在本轮结束前核对交付。": "Bind this session to its requirement workspace and check delivery before the turn closes."
+  },
+  "src/hosts/deepseek/install.ts": {
+    "当前 dsh 无法管理桌面配置。请将 DeepSeek Harness 桌面应用安装到“应用程序”后重试。": "This dsh launcher cannot manage the desktop profile. Install DeepSeek Harness in Applications and try again.",
+    "DeepSeek 未能完成插件配置。请检查桌面配置是否可写，再重新检测连接状态。": "DeepSeek could not configure the plugin. Check that the desktop profile is writable, then check the connection again.",
+    "请先打开一次 DeepSeek Harness 桌面应用，完成初始化后完全退出，再连接。": "Open DeepSeek Harness once to initialize the desktop profile, then quit the app and connect again.",
+    "DeepSeek 的设置正在使用。请退出应用或等当前操作完成后重试。": "DeepSeek settings are in use. Quit the app or wait for the current operation to finish, then try again."
+  },
+  "src/hosts/index.ts": {
+    "“为什么会这样”": "“Why did this happen?”",
+    "“查一下源码里为什么会这样”": "“Check the source to find out why this happens”",
+    "“修好这个问题”": "“Fix this issue”",
+    "“继续刚才的修复”, “重试”": "“Continue the previous fix”, “Try again”",
+    "“另外加一个可单独验收的导出功能”": "“Also add a separately deliverable export feature”"
+  },
+  "src/hosts/manager.ts": {
+    "没有找到此 Agent 的本机可执行文件。": "Pararepo could not find this agent on this computer.",
+    "可为这个 Agent 配置本机连接。": "This agent is ready to connect.",
+    "仅部分连接配置存在，可补全或移除 Pararepo 自己的配置。": "The connection is partially configured. Complete setup or remove the Pararepo configuration.",
+    "配置已就绪。请在宿主完成其要求的信任步骤；下次原生会话调用工具时将验证连接。": "Setup is complete. Approve any trust prompts in the host app. Its next native tool call will verify the connection.",
+    "已收到经过会话身份核对的 Pararepo 工具调用。": "Pararepo received a tool call from a verified session.",
+    "存在不同的同名配置，或无法可靠读取现有设置；已保留原设置。": "A different configuration uses this name, or the existing settings could not be read. Your settings have been preserved."
+  },
+  "src/overview-language.ts": {
+    "const englishEdition = false;": "const englishEdition = true;",
+    "已交付这项研究的固定报告。": "\\u5df2\\u4ea4\\u4ed8\\u8fd9\\u9879\\u7814\\u7a76\\u7684\\u56fa\\u5b9a\\u62a5\\u544a\\u3002",
+    "已验证本机安装": "\\u5df2\\u9a8c\\u8bc1\\u672c\\u673a\\u5b89\\u88c5",
+    "：已在隔离环境验证全部": "\\uff1a\\u5df2\\u5728\\u9694\\u79bb\\u73af\\u5883\\u9a8c\\u8bc1\\u5168\\u90e8",
+    "个仓库的固定来源，并生成可领取的成果。": "\\u4e2a\\u4ed3\\u5e93\\u7684\\u56fa\\u5b9a\\u6765\\u6e90\\uff0c\\u5e76\\u751f\\u6210\\u53ef\\u9886\\u53d6\\u7684\\u6210\\u679c\\u3002",
+    "已用全部": "\\u5df2\\u7528\\u5168\\u90e8",
+    "个仓库的固定组合验证。": "\\u4e2a\\u4ed3\\u5e93\\u7684\\u56fa\\u5b9a\\u7ec4\\u5408\\u9a8c\\u8bc1\\u3002",
+    "已完成组合验证。": "\\u5df2\\u5b8c\\u6210\\u7ec4\\u5408\\u9a8c\\u8bc1\\u3002",
+    "已纳入约定的成果。": "\\u5df2\\u7eb3\\u5165\\u7ea6\\u5b9a\\u7684\\u6210\\u679c\\u3002",
+    "验证环境为本机隔离环境。": "\\u9a8c\\u8bc1\\u73af\\u5883\\u4e3a\\u672c\\u673a\\u9694\\u79bb\\u73af\\u5883\\u3002",
+    "，": "\\uff0c",
+    "由「": "\\u7531\\u300c",
+    "」交付替代": "\\u300d\\u4ea4\\u4ed8\\u66ff\\u4ee3",
+    "需求已由后续交付替代": "\\u9700\\u6c42\\u5df2\\u7531\\u540e\\u7eed\\u4ea4\\u4ed8\\u66ff\\u4ee3",
+    "需求已修订或取消": "\\u9700\\u6c42\\u5df2\\u4fee\\u8ba2\\u6216\\u53d6\\u6d88",
+    "等待需求恢复": "\\u7b49\\u5f85\\u9700\\u6c42\\u6062\\u590d",
+    "等待新基线核验或重新整合": "\\u7b49\\u5f85\\u65b0\\u57fa\\u7ebf\\u6838\\u9a8c\\u6216\\u91cd\\u65b0\\u6574\\u5408",
+    "等待依赖成果": "\\u7b49\\u5f85\\u4f9d\\u8d56\\u6210\\u679c",
+    "等待资源": "\\u7b49\\u5f85\\u8d44\\u6e90"
+  },
+  "src/project-catalog.ts": {
+    "请输入 1 至 100 个字符的项目名称。": "Enter a project name between 1 and 100 characters long.",
+    "仓库列表已更新，请重新选择。": "The repository list has changed. Select the repositories again.",
+    "请求标识已用于另一个项目。": "Another project already uses this request ID.",
+    "已有同名项目。": "A project with this name already exists.",
+    "请选择已识别的仓库。": "Select a recognized repository.",
+    "项目不存在。": "This project does not exist.",
+    "请输入 1 至 100 个字符的仓库名称。": "Enter a repository name between 1 and 100 characters long."
+  },
+  "src/project-controls.ts": {
+    "无效的名称或标识。": "Enter a valid name or ID.",
+    "请选择有效条目。": "Select valid entries.",
+    "选择已过期，请重新选择目录。": "The selection has expired. Choose the folder again.",
+    "上一次操作仍在进行。": "The previous operation is still running.",
+    "未知的项目操作。": "Unknown project operation.",
+    "项目不存在。": "This project does not exist.",
+    "无法核验选中的稳定源码。请检查稳定入口、快照清单和对应的 Git 工作树。": "Pararepo could not verify the selected stable source. Check the stable entry, snapshot manifest, and corresponding Git worktree.",
+    "无法使用此目录。请检查 Git 元数据、子模块是否已初始化，或改选可访问的工作树。": "Pararepo cannot use this directory. Check its Git metadata, initialize any submodules, or select an accessible worktree.",
+    "请选择要继续维护的产品版本。": "Select the product version you want to maintain.",
+    "未能完成本次操作，请重新核对目录、所选文件和仓库状态。": "Pararepo could not complete this operation. Check the directory, selected files, and repository status."
+  },
+  "src/remote-ops.ts": {
+    "：已在隔离环境验证全部 ' + ids.length + ' 个仓库的固定来源，并生成可领取的成果。": ": Verified the pinned sources for ' + ids.length + ' ' + (ids.length === 1 ? 'repository' : 'repositories') + ' in an isolated environment. The results are ready to download."
+  },
+  "src/repo-creation.ts": {
+    "选择要创建或接入 Repo 的目录": "Choose a folder to create or connect a repository",
+    "选择组成第一版的文件": "Select files for the first commit",
+    "文件必须位于所选目录中。": "Files must be inside the selected folder.",
+    "所选文件包含链接，请选择原始文件。": "The selection includes a symbolic link. Select the original file.",
+    "请选择普通文件。": "Select a regular file.",
+    "无法准备 Git 基线。": "Pararepo could not prepare the Git baseline.",
+    "请选择目录。": "Select a folder.",
+    "现有 Git 元数据需要核对。": "Check the existing Git metadata before continuing.",
+    "当前目录无需选择首版文件。": "This folder does not need a file selection for its first commit.",
+    "已有仓库应直接接入。": "Connect the existing repository directly.",
+    "目录的仓库归属已变化，请重新选择。": "The repository associated with this folder has changed. Select the folder again.",
+    "目录内容已变化，请重新选择。": "The folder contents have changed. Select the folder again.",
+    "请勾选首版文件。": "Select the files for the first commit.",
+    "文件已变化，请重新确认首版范围。": "The files have changed. Confirm which files to include in the first commit.",
+    "文件在读取期间发生变化，请重试。": "A file changed while Pararepo was reading it. Try again.",
+    "建立已确认的首版基线": "Create the approved initial baseline"
+  },
+  "src/server.ts": {
+    "刷新后重试。": "Refresh the page and try again."
+  },
+  "src/store.ts": {
+    "基线变化，已重新验证并入队": "Baseline changed. Revalidated and queued again.",
+    "需求已由后续交付替代": "A later delivery superseded this requirement.",
+    "需求已修订或取消": "This requirement was revised or canceled.",
+    "等待需求恢复": "Waiting for work to resume.",
+    "等待新基线核验或重新整合": "Waiting for verification of the new baseline or reintegration.",
+    "等待依赖成果": "Waiting for dependency outputs.",
+    "等待资源 ": "Waiting for resource: ",
+    "由「' + replacement.title + '」交付替代": "Superseded by the delivery of “' + replacement.title + '”."
+  },
+  "src/workflow.ts": {
+    "已交付这项研究的固定报告。": "The verified research report is ready.",
+    "查看研究结果": "View research results",
+    "（实际计时记录）": " (measured runtime)",
+    "已纳入约定的成果。": ": The agreed outputs are ready. ",
+    "已用全部 ' + m.repoIds.length + ' 个仓库的固定组合验证。": "Verified the pinned sources from all ' + m.repoIds.length + ' repositories together. ",
+    "已完成组合验证。": "Integration verification passed. ",
+    "验证环境为本机隔离环境。": "Verification ran in an isolated local environment.",
+    "measurements.join('，')": "(measurements.length ? ' ' + measurements.join(', ') : '')"
+  }
+}

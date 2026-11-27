@@ -1,0 +1,64 @@
+:root {
+  color-scheme: light;
+  --ink: #202422;
+  --muted: #626a65;
+  --line: #d8ded9;
+  --paper: #f6f7f5;
+  --surface: #fff;
+  --sidebar-paper: #f0f0ef;
+  --board-date-font: "Inter Variable", sans-serif;
+  --board-label-font: "Noto Sans SC Variable", "Inter Variable", sans-serif;
+  --mono: "Roboto Mono Variable", ui-monospace, monospace;
+  --green: #27634b;
+  --green-soft: #e7f0e9;
+  --green-dark: #204b39;
+  --soft: #f0f2ef;
+  font-family: "Inter Variable", "Noto Sans SC Variable", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; min-width: 300px; }
+button, select, input { font: inherit; color: inherit; }
+button, select, a { -webkit-tap-highlight-color: transparent; }
+button:not(:disabled), select:not(:disabled) { cursor: pointer; }
+button:disabled { cursor: default; }
+button:focus-visible, a:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--muted); outline-offset: 3px;
+}
+dialog::backdrop, .bdg-backdrop {
+  background:rgb(15 26 18 / 24%);
+  -webkit-backdrop-filter:blur(4px);
+  backdrop-filter:blur(4px);
+}
+::selection { color: var(--green-dark); background: #d5e6da; }
+.app-header { background: var(--surface); border-bottom: 1px solid var(--line); }
+.app-header-inner { min-height:60px; padding-inline:18px; display:flex; align-items:center; }
+.product-signature, .shell-settings-link { display:inline-flex; align-items:center; }
+.product-signature { gap:9px; font-size:18px; line-height:21px; letter-spacing:-.055em; font-weight:700; }
+.product-signature svg { transform:translateY(-1px); }
+.shell-settings-link { gap:7px; min-height:36px; padding:5px 2px; color:var(--muted); text-decoration:none; font-size:13px; font-weight:500; }
+.shell-settings-link:hover { color:var(--green); }
+.catalog-workspace {
+  --sidebar-width:clamp(210px,18.75vw,270px);
+  --content-inset:clamp(24px,2.92vw,42px);
+  display:grid; grid-template-columns:var(--sidebar-width) minmax(0,1fr);
+  min-height:calc(100dvh - 61px);
+}
+.catalog-sidebar { min-width:0; background:var(--sidebar-paper); padding:19px 14px 24px 20px; }
+.catalog-sidebar nav:not(:empty) { margin-bottom:18px; }
+.workspace-content { min-width:0; padding:19px 20px 32px var(--content-inset); }
+.catalog-sidebar [data-slot="tree"] { max-width:198px; }
+.catalog-heading { display:flex; align-items:center; justify-content:space-between; min-height:36px; margin-bottom:12px; }
+.catalog-heading h2 { font-size:14px; line-height:20px; font-weight:700; margin:0; }
+@media (max-width:800px) {
+  .catalog-workspace { display:block; }
+  .catalog-sidebar { padding:12px 20px; }
+  .catalog-sidebar nav:not(:empty) { margin-bottom:6px; }
+  .workspace-content { padding:20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

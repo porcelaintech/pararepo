@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <g id="layers" fill="#000">
+      <path d="M2 6.5 12 1l10 5.5L12 12z"/>
+      <path d="m2 11 10 5.5L22 11v4l-10 5.5L2 15z"/>
+      <path d="m2 17 10 5.5L22 17v3L12 25.5 2 20z"/>
+    </g>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="184" fill="#fff"/>
+  <use href="#layers" transform="translate(248 220.5) scale(22)"/>
+</svg>
