@@ -2,11 +2,17 @@
 
 [English](https://github.com/porcelaintech/pararepo/blob/main/README.en.md) · [公开源码](https://github.com/porcelaintech/pararepo) · [MIT 许可证](LICENSE)
 
-Pararepo 自有源码按 MIT 许可证发布，授权包括 v0.2.0 对应源码提交 `1a8a6295`。第三方组件、字体及安装指南截图沿用各自许可，详见 [UI 第三方声明](ui/licenses/NOTICE.md) 和 [截图许可](design/first-open/NOTICE.txt)。
+**让多个编程 Agent 同时改同一个 Git 仓库，各自在独立工作树里开发。** 在 Mac 看板上查看每项需求的进度和验证结果，通过核验的改动才能进入共享基线，并在提出需求的原对话中收到结果。
 
-Pararepo 帮助原生 Agent 在独立工作副本中开发、验证并有序接收改动。Dashboard 显示仓库、需求和共同成果的进度。需求的实际效果由原 Agent 在原会话交付。
+[下载 macOS 版](#macos-安装包) · [试跑一次并行开发](#试跑一次并行开发) · [在 GitHub 上 Star](https://github.com/porcelaintech/pararepo)
 
-原生工具的权限和结束回复的时机由宿主管理。Pararepo 提供任务副本并观察编辑目标；只有通过精确来源与验证核验的改动才能成为共享基线。旧连接更新后，若设置提示「补全连接」，请在本机连接设置完成适配器更新，再按宿主提示重载。
+## 试跑一次并行开发
+
+先按下文安装应用、验证 Agent 连接，再挑一个已有初始提交的本地 Git 仓库，最好是可以随意修改的练习仓库。
+
+1. 在连接了 Pararepo 的 Agent 里打开该仓库，新开两个会话。在第一个会话里说：「用 Pararepo 登记并完成：新增 `greeting.txt`，内容为 `Hello from Pararepo`。」在第二个会话里说：「用 Pararepo 登记并完成：新增 `farewell.txt`，内容为 `Goodbye from Pararepo`。」
+2. 在 macOS 看板中打开这两项需求，查看各自的工作树路径和验证状态。两个会话分别修改各自的副本。
+3. 回到原对话查看交付结果。看板显示已接收后，在共享基线中确认两个文件都已纳入。若仍在等待接收，查看看板中的状态和当前接收设置。
 
 ## macOS 安装包
 
@@ -23,7 +29,7 @@ Apple Silicon 版内含 Node.js、npm 和界面资源。原生窗口的部署目
 2. 从访达的「应用程序」打开 **Pararepo.app**。如果 macOS 提示无法验证，请参阅磁盘映像里的 **00 安装指南 - Pararepo.pdf**。
 3. 在「本机连接设置」选择要连接的 Agent。按宿主提示完成信任或重新打开会话。页面会区分已保存配置和已验证连通。
 
-本机任务通过已核验身份的原生会话登记。连接设置页独立查询 Pararepo 自己的注册项，并用实际调用记录确认连通状态。
+本机任务通过已核验身份的原生会话登记。连接设置页独立查询 Pararepo 自己的注册项，并用实际调用记录确认连通状态。 旧连接更新后，若设置提示「补全连接」，请在本机连接设置完成适配器更新，再按宿主提示重载。
 
 要让同一用户的 Codex 聊天共用 Pararepo 授权，可在「本机连接设置」的 Codex 行选择「始终允许」。这个选择覆盖该连接的读取和写入工具，单独设置过的工具规则优先。Codex 自身弹窗里的 Always Allow 只保存当前工具的选择。要恢复 Codex 默认行为，可在用户配置文件 `~/.codex/config.toml` 的 `[mcp_servers.pararepo]` 下移除 `default_tools_approval_mode`，再重新加载 MCP 配置。使用自定义 `CODEX_HOME` 时，配置文件位于该目录。[Codex MCP 设置](https://developers.openai.com/codex/mcp/)
 
@@ -122,3 +128,7 @@ node scripts/package.mjs --language zh --runtime /absolute/path/to/node-distribu
 需要将已接收的改动装入本机时，用 `pararepo_begin` 登记发布需求，选择 `target=release` 和 `deliveryRequirement=installed_desktop`。调用 `pararepo_release_pin` 固定本批提交和任务清单，可用 `requiredMatrixIds` 点名必须已接收的需求。其他任务可在自己的工作副本继续修改。用 `pararepo_release_build` 生成并验证 DMG，安装并启动后再用 `pararepo_release_install_verify` 核对实际应用和运行资源。用 `pararepo_release_show` 读取本批收录、锁定时的在途任务和安装回执。同一版本号的不同构建各自使用独立的发布 ID。单独运行 `node scripts/package.mjs --scope all-changes` 可以从已接收快照制包。默认桌面发布和 `--scope all-changes` 遇到已有固定提交但缺接收回执的需求会列出其 ID 并暂停，未提交的并行工作可继续。需要分批发布时，在 `requiredMatrixIds` 明确列出本批已接收的需求。
 
 设计或接口会影响既有产品文件时，生产任务用 `outputScopes` 声明稳定的输出键、适用路径及文件资格，并用 `pararepo_result` 发布固定结果。消费者从 `pararepo_begin` 或 `pararepo_context` 读取适用范围，将生产者、修订、输出键、资格和实际使用文件的 SHA-256 写入 `dependencies`。可在开发期间读取草稿，提交时和接收前会重新检查受影响的路径。设计升级后需修订消费任务并重跑对应状态。
+
+## 许可证
+
+Pararepo 自有源码按 MIT 许可证发布，授权包括 v0.2.0 对应源码提交 `1a8a6295`。第三方组件、字体及安装指南截图沿用各自许可，详见 [UI 第三方声明](ui/licenses/NOTICE.md) 和 [截图许可](design/first-open/NOTICE.txt)。

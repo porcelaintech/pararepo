@@ -2,9 +2,17 @@
 
 [Simplified Chinese](https://github.com/porcelaintech/pararepo/blob/main/README.md) · [Source code](https://github.com/porcelaintech/pararepo) · [MIT License](LICENSE)
 
-Pararepo's original code is available under the MIT License, including the code at revision `1a8a6295` used for version 0.2.0. Third-party components, fonts, and installation-guide screenshots retain their own licenses. See the [UI notices](ui/licenses/NOTICE.md) and [screenshot license](design/first-open/NOTICE.txt).
+**Run multiple coding agents on the same Git repository, each in its own worktree.** Follow each task and its checks in the Mac dashboard. Verified changes can enter your shared baseline, and results come back to the agent conversation that started the task.
 
-Pararepo gives each native coding agent a separate Git worktree to develop and verify a task. The dashboard tracks repositories, tasks, and shared results. The agent delivers the result in the conversation where you requested it. Changes enter the shared baseline after Pararepo verifies their source and checks.
+[Download for macOS](#install-on-an-apple-silicon-mac) · [Try two tasks in parallel](#try-two-tasks-in-parallel) · [Star on GitHub](https://github.com/porcelaintech/pararepo)
+
+## Try two tasks in parallel
+
+Install the app and verify your agent connection using the instructions below. Choose a local Git repository with an initial commit. A scratch repository works well.
+
+1. Open that repository in two separate sessions of your connected agent. In the first, ask “Use Pararepo to register and complete this task: Create `greeting.txt` containing `Hello from Pararepo`.” In the second, ask “Use Pararepo to register and complete this task: Create `farewell.txt` containing `Goodbye from Pararepo`.”
+2. Open both tasks in the Mac dashboard. Check the worktree path and verification status for each task. Each session edits its own copy.
+3. Return to the original conversations for the results. Once the dashboard shows that both tasks have been accepted, check that both files are in the shared baseline. If a task is awaiting acceptance, check its status in the dashboard and review the repository's reception settings.
 
 ## Install on an Apple Silicon Mac
 
@@ -125,3 +133,7 @@ You can also run `node scripts/package.mjs --scope all-changes` to package a rec
 ### Publish a shared design or interface
 
 If a task supplies a design or interface for existing product files, declare its stable output key, affected paths, and file qualification in `outputScopes`. Publish the fixed result with `pararepo_result`. Consumers read applicable scopes from `pararepo_begin` or `pararepo_context` and record the producer, revision, output key, qualification, and SHA-256 of the actual file in `dependencies`. Drafts are available during development. Pararepo rechecks affected paths at submission and before acceptance. When a design changes, revise the consuming task and recheck the affected states.
+
+## License
+
+Pararepo's original code is available under the MIT License, including the code at revision `1a8a6295` used for version 0.2.0. Third-party components, fonts, and installation-guide screenshots retain their own licenses. See the [UI notices](ui/licenses/NOTICE.md) and [screenshot license](design/first-open/NOTICE.txt).
