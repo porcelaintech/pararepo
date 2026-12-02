@@ -11,7 +11,7 @@ import { readReceipt } from '../src/evidence.ts';
 import { LocalRuntime } from '../src/local.ts';
 import { configureAutoReception, startAutoReception } from '../src/auto-reception.ts';
 import { strengthenProjectProfile } from '../src/project-profile.ts';
-import { finishTask, receiveNext, retireTask, reviewExternal, submitTask } from '../src/workflow.ts';
+import { finishTask, receiveNext, resolveTaskConflict, retireTask, reviewExternal, submitTask } from '../src/workflow.ts';
 
 const git = (root: string, ...args: string[]) =>
   execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
@@ -367,11 +367,23 @@ test('a confirmed merge conflict preserves its request and lets independent work
     assert.match(blocked.reason!, /Merge conflict/);
     assert.equal(restarted.store.getMatrix(b.matrix.id).reason, blocked.reason);
     assert.equal((await receive(restarted, 'still-unresolved')).state, 'waiting');
-    await change(blocked.conflictPath, 'web', 'month-or-week');
-    git(blocked.conflictPath, 'add', '--', 'product.json');
-    assert.equal((await receive(restarted, 'resolution-not-committed')).state, 'waiting');
-    git(blocked.conflictPath, 'commit', '-qm', 'Preserve both supported export periods');
-    const resolution = git(blocked.conflictPath, 'rev-parse', 'HEAD');
+    const request = { matrixId: b.matrix.id, repoId, requestId: submittedB.id };
+    assert.throws(() => resolveTaskConflict(restarted, { ...request, matrixId: c.matrix.id }), { code: 'conflict_request_mismatch' });
+    const listed = resolveTaskConflict(restarted, request);
+    assert.deepEqual(listed.files, ['product.json']);
+    assert.equal(listed.previews?.[0].path, 'product.json');
+    assert.match(listed.previews?.[0].content ?? '', /<<<<<<< HEAD/);
+    const content = JSON.stringify({ kind: 'web', field: 'month-or-week' });
+    assert.throws(() => resolveTaskConflict(restarted, { ...request, resolutions: [{ path: '../product.json', content }] }),
+      { code: 'invalid_conflict_files' });
+    await writeFile(join(blocked.conflictPath, 'notes.txt'), 'Local integration edit');
+    const resolveConflict = () => resolveTaskConflict(restarted, { ...request, resolutions: [{ path: 'product.json', content }] });
+    assert.throws(resolveConflict, { code: 'unrelated_integration_edits' });
+    assert.equal(await readFile(join(blocked.conflictPath, 'notes.txt'), 'utf8'), 'Local integration edit');
+    await writeFile(join(blocked.conflictPath, 'notes.txt'), 'original\n');
+    const { resolution } = resolveConflict();
+    assert.equal(resolution, git(blocked.conflictPath, 'rev-parse', 'HEAD'));
+    assert.deepEqual(resolveConflict(), { requestId: submittedB.id, resolution });
 
     // A new request arriving after the original three shows that B resumes ahead
     // of a later eligible request, even after the authority moved when C landed.

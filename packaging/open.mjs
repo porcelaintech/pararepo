@@ -29,17 +29,17 @@ export async function activeRecord() {
     return record;
   } catch { return null; }
 }
-async function stopRecord(record) {
+async function stopRecord(record, waitForOperations = false) {
   if (fingerprint(record.pid,record.app) !== record.fingerprint) return;
   try { process.kill(record.pid, 'SIGTERM'); }
   catch (error) { if (error.code !== 'ESRCH') throw error; }
-  for (let i=0; i<50 && fingerprint(record.pid, record.app) === record.fingerprint; i++) {
+  for (let i=0; (waitForOperations || i<50) && fingerprint(record.pid, record.app) === record.fingerprint; i++) {
     await new Promise(done => setTimeout(done, 100));
   }
   if (fingerprint(record.pid, record.app) === record.fingerprint) throw new Error('Pararepo 服务正在结束当前操作，请稍候重试。');
   await unlink(join(launcherState(), 'server.json')).catch(()=>{});
 }
-export async function stopDashboard(app, build) {
+export async function stopDashboard(app, build, waitForOperations = false) {
   try { app = await realpath(app); }
   catch (error) {
     if (error.code === 'ENOENT') return;
@@ -48,7 +48,7 @@ export async function stopDashboard(app, build) {
   return withLauncherLock(async () => {
     const record = await activeRecord();
     if (!record || record.app !== app || (build && record.build !== build)) return;
-    await stopRecord(record);
+    await stopRecord(record, waitForOperations);
   });
 }
 
@@ -164,8 +164,10 @@ export async function launchDashboard(app) {
 if (mainModule(import.meta.url)) {
   const app = thisBundle();
   try {
-    if (process.argv[2] === '--stop') await stopDashboard(app, process.argv[3]);
-    else {
+    const action = process.argv[2];
+    if (action === '--stop' || action === '--stop-for-update') {
+      await stopDashboard(app, process.argv[3], action === '--stop-for-update');
+    } else {
       const record = await launchDashboard(app);
       console.log(process.argv[2] === '--desktop-json' ? JSON.stringify({url:record.url,build:record.build}) : record.url);
     }

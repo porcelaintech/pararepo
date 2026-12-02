@@ -8,10 +8,12 @@ import { fileURLToPath } from 'node:url';
 import { appName, exists, fileIdentity, hashFile, inventory, mainModule, manifestFile, productId, resourcesPath, verifyBundle } from '../packaging/bundle.mjs';
 import { copyPayload, installerFiles, planPayload, verifyAppPayload, verifyInstallerFiles } from './package-payload.mjs';
 
+import { attachSparkle, configureUpdatePlist, notarizeUpdate, signCode, updateBuild } from '../packaging/update-build.mjs';
+
 const root = fileURLToPath(new URL('../', import.meta.url));
 // Capture the executing recipe when the controller loads, including when the
 // installed bundle is later replaced while an existing MCP process stays alive.
-const recipeInputs = ['scripts/package.mjs', 'scripts/package-payload.mjs', 'scripts/localize-edition.mjs', 'packaging/bundle.mjs'];
+const recipeInputs = ['scripts/package.mjs', 'scripts/package-payload.mjs', 'scripts/localize-edition.mjs', 'packaging/bundle.mjs', 'packaging/update-build.mjs'];
 const recipeHashes = recipeInputs.map(file =>
   createHash('sha256').update(readFileSync(join(root, file))).digest('hex'));
 
@@ -186,6 +188,9 @@ async function verifyArchive(artifact, format, temp, folder, encoded, plan, guid
 async function assembleMacPackage({sourceRoot, outDir, runtimeDir, format='dmg', coverage, fixedHead, language = 'zh'}) {
   if(process.platform!=='darwin'||process.arch!=='arm64') throw new Error('Build this target on an Apple Silicon Mac.');
   if (!['dmg','zip'].includes(format)) throw new Error('Expected the dmg or zip format.');
+  const update = updateBuild();
+  if (update && (format !== 'dmg' || !fixedHead))
+    throw new Error('Build updater-enabled applications as language-specific DMGs from a fixed commit.');
   sourceRoot = await realpath(sourceRoot);
   const runtime=await runtimeDistribution(runtimeDir);
   const {guideName, publishedGuideName} = installerFiles(language);
@@ -195,6 +200,8 @@ async function assembleMacPackage({sourceRoot, outDir, runtimeDir, format='dmg',
   }
   const pkg=JSON.parse(await readFile(join(sourceRoot,'package.json'),'utf8'));
   if(pkg.name!=='pararepo' || !/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(pkg.version)) throw new Error('Invalid product version.');
+  if (update && !update.testHome && !/^\d+\.\d+\.\d+$/.test(pkg.version))
+    throw new Error('Public updater builds require a stable product version.');
   const plan = await planPayload(sourceRoot, runtime, format, Boolean(fixedHead), language);
   const temp=await mkdtemp(join(tmpdir(),'pararepo-package-'));
   const folder='Pararepo-'+pkg.version+'-macOS-arm64-'+language;
@@ -211,36 +218,46 @@ async function assembleMacPackage({sourceRoot, outDir, runtimeDir, format='dmg',
     const info=(await readFile(join(desktop,'Info.plist'),'utf8'))
       .replaceAll('PACKAGE_VERSION',pkg.version)
       .replaceAll('MINIMUM_MACOS_VERSION',runtime.minimumMacOS);
-    await writeFile(join(app,'Contents','Info.plist'),info);
+    const plist = join(app, 'Contents', 'Info.plist');
+    await writeFile(plist, info);
+    if (update) configureUpdatePlist(plist, update, language);
     await buildAppIcon(sourceRoot, temp, resources);
     const executable = join(app,'Contents','MacOS','Pararepo');
     await mkdir(dirname(executable),{recursive:true});
     await run('/usr/bin/xcrun',[
       'swiftc','-parse-as-library','-O','-target','arm64-apple-macos'+runtime.minimumMacOS,
-      '-framework','AppKit','-framework','WebKit',join(desktop,'Pararepo.swift'),'-o',executable,
+      '-framework','AppKit','-framework','WebKit',
+      ...(update ? ['-F', update.sparkle, '-framework', 'Sparkle', '-Xlinker', '-rpath',
+        '-Xlinker', '@loader_path/../Frameworks'] : []),
+      ...(update?.testHome ? ['-D', 'PARAREPO_UPDATE_TEST', join(desktop, 'UpdateTestDriver.swift')] : []), join(desktop,'Pararepo.swift'),'-o',executable,
     ],{stdio:['ignore',2,2]});
     if (format === 'dmg') await symlink('/Applications',join(wrapped,'Applications'));
     for (const file of generated) {
       const destination = join(appName, file);
       plan.set(destination, { expected: await fileIdentity(join(app, file), destination) });
     }
-    const files = await inventory(app);
-    verifyAppPayload(files, plan);
+    verifyAppPayload(await inventory(app), plan);
+    if (update) await attachSparkle(app, update, run);
+    const files = await inventory(app, Boolean(update));
     await verifyInstallerFiles(wrapped, plan);
     const manifest={
-      format:1, product:productId, version:pkg.version, language, target:'darwin-arm64', minimumMacOS:runtime.minimumMacOS, source:fixedHead ? {head:fixedHead,dirty:false} : gitInfo(sourceRoot),
+      format:update ? 2 : 1, product:productId, version:pkg.version, language, target:'darwin-arm64', minimumMacOS:runtime.minimumMacOS, source:fixedHead ? {head:fixedHead,dirty:false} : gitInfo(sourceRoot),
       runtime:{name:'Node.js',version:runtime.version,license:'Contents/Resources/runtime/LICENSE',
         npm:{version:runtime.npmVersion,license:'Contents/Resources/runtime/lib/node_modules/npm/LICENSE'}},
       ...(coverage && {coverage}),
+      ...(update && { update: { build: update.build, feed: update.feedBase + '/' + language + '/appcast.xml',
+        publicKey: update.key, test: Boolean(update.testHome) } }),
       files,
     };
     const encoded=JSON.stringify(manifest,null,2)+'\n';
     await writeFile(manifestFile(app),encoded);
+    if (update) await signCode(app, update, run);
     const artifact=join(temp,folder+'.'+format);
     if (format === 'zip') await run('/usr/bin/zip',['-q','-X','-r',artifact,folder],{cwd:temp});
     else await run('/usr/bin/hdiutil',[
       'create','-quiet','-fs','HFS+','-format','UDZO','-volname','Pararepo','-srcfolder',wrapped,artifact,
     ],{stdio:['ignore',2,2]});
+    if (update) await notarizeUpdate(artifact, update, run);
     const guide = await verifyArchive(artifact, format, temp, folder, encoded, plan, guideName);
     const digest=await hashFile(artifact);
     const dest=join(outDir,basename(artifact));

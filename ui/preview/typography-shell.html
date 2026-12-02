@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>字体预览 · Pararepo</title>
+  <style>
+    :root { color-scheme: light; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif; color: #232925; }
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: white; }
+    .preview-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; padding: 9px 18px; background: #fafbf9; border-bottom: 1px solid #cfd5d0; }
+    .preview-name { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+    .preview-name strong { font-size: 14px; font-weight: 600; }
+    .preview-name small { color: #5d655f; font-size: 12px; }
+    .jump, .modes { display: inline-flex; align-items: center; gap: 2px; }
+    .jump { margin-left: auto; }
+    .modes { border: 1px solid #cbd2cc; border-radius: 7px; padding: 2px; }
+    .preview-bar button { font: 500 13px/20px -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif; color: inherit; white-space: nowrap; padding: 4px 10px; background: transparent; border: 0; border-radius: 4px; cursor: pointer; }
+    .preview-bar button:hover { background: #e8ece8; }
+    .preview-bar button[aria-pressed=true] { background: #28362d; color: white; }
+    .preview-bar button:focus-visible { outline: 2px solid #286749; outline-offset: 2px; }
+    #viewport { position: relative; flex: 1; min-height: 0; }
+    #product { display: block; width: 100%; height: 100%; border: 0; }
+    #failure { margin: 0; padding: 10px 18px; background: #f8efe1; }
+    @media (max-width: 620px) {
+      .preview-bar { padding: 6px 10px; gap: 3px 8px; }
+      .preview-name { flex: 1; }
+      .jump { order: 1; width: 100%; gap: 8px; }
+      .jump button { padding: 3px 4px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="preview-bar">
+    <div class="preview-name"><strong>字体预览</strong><small>示例数据</small></div>
+    <nav class="jump" aria-label="预览场景">
+      <button type="button" data-scene="board">工作台</button>
+      <button type="button" data-scene="detail">需求详情</button>
+      <button type="button" data-scene="settings">连接设置</button>
+    </nav>
+    <div class="modes" role="group" aria-label="字体方案">
+      <button type="button" data-mode="current" aria-pressed="false">当前字体</button>
+      <button type="button" data-mode="standard" aria-pressed="true">新规范</button>
+    </div>
+  </header>
+  <p id="failure" role="alert" hidden></p>
+  <div id="viewport"></div>
+  <!--PREVIEW_PAYLOAD-->
+  <script>
+    const payload = JSON.parse(document.getElementById('preview-payload').textContent)
+    const viewport = document.getElementById('viewport')
+    const failure = document.getElementById('failure')
+    const modeButtons = document.querySelectorAll('[data-mode]')
+    let mode = 'standard'
+    let frame
+
+    function chooseMode(next) {
+      mode = next
+      for (const button of modeButtons) button.setAttribute('aria-pressed', String(button.dataset.mode === mode))
+      if (frame.contentDocument) frame.contentDocument.documentElement.dataset.typography = mode
+    }
+
+    function appendCode(doc, text, module = false) {
+      const script = doc.createElement('script')
+      if (module) script.type = 'module'
+      script.textContent = text
+      doc.body.append(script)
+    }
+
+    function showScene(scene) {
+      failure.hidden = true
+      const next = document.createElement('iframe')
+      next.id = 'product'
+      next.title = 'Pararepo 产品界面'
+      next.addEventListener('load', () => {
+        if (next !== frame) return
+        const doc = next.contentDocument
+        const win = next.contentWindow
+        win.__PARAREPO_PREVIEW_PAGE__ = scene === 'settings' ? '/settings' : '/'
+        doc.documentElement.dataset.typography = mode
+        for (const css of [payload.stylesheet, payload.typography]) {
+          const style = doc.createElement('style')
+          style.textContent = css
+          doc.head.append(style)
+        }
+        doc.addEventListener('click', event => {
+          const anchor = event.target.closest?.('a[href]')
+          if (!anchor) return
+          const href = anchor.getAttribute('href')
+          if (href === '/' || href === '/settings') {
+            event.preventDefault()
+            showScene(href === '/' ? 'board' : 'settings')
+          }
+        })
+        win.addEventListener('error', event => {
+          if (next !== frame || !event.message) return
+          failure.textContent = '预览加载失败，可点击上方场景重新打开。'
+          failure.hidden = false
+        })
+        if (scene === 'detail') {
+          const observer = new win.MutationObserver(() => {
+            const row = doc.querySelector('.board-panels button.board-rail-row')
+            if (row) { observer.disconnect(); row.click() }
+          })
+          observer.observe(doc.body, { childList: true, subtree: true })
+        }
+        appendCode(doc, payload.fixture)
+        appendCode(doc, payload.javascript, true)
+      }, { once: true })
+      next.srcdoc = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; script-src &apos;unsafe-inline&apos;; style-src &apos;unsafe-inline&apos;; font-src data:; img-src data:; connect-src &apos;none&apos;;"></head><body><div id="root"></div></body></html>'
+      frame = next
+      viewport.replaceChildren(next)
+    }
+
+    for (const button of modeButtons) button.addEventListener('click', () => chooseMode(button.dataset.mode))
+    for (const button of document.querySelectorAll('[data-scene]')) {
+      button.addEventListener('click', () => showScene(button.dataset.scene))
+    }
+    showScene('board')
+  </script>
+</body>
+</html>

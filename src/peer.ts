@@ -14,6 +14,7 @@ import {
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { assertFixedWorktree, detachedBaseline, discoverRepository, git, gitResult, GovernanceError, isTaskBranch, readRef, validateTargetRef, type RepositoryLocation } from './git.ts';
 import type { LocalRuntime } from './local.ts';
+import type { MatrixDisplay } from './store.ts';
 import { selectRepositorySource } from './project-workspace.ts';
 import { runTaskCommand } from './executor.ts';
 import { materializeSharedResult } from './remote-ops.ts';
@@ -368,6 +369,7 @@ type Cache = {
   session: string;
   revision: number;
   title: string;
+  display?: MatrixDisplay;
   stage: string;
   summary?: string;
   receiptId?: string;
@@ -546,6 +548,7 @@ export class PeerClient {
     const r = (await call('pararepo_shared_begin', {
       id,
       title: a.title,
+      ...(a.display !== undefined && { display: a.display }),
       goal: a.goal,
       contract: a.contract,
       sessionId: session,
@@ -553,7 +556,7 @@ export class PeerClient {
       ...(a.dependencies && {dependencies:a.dependencies}),
       ...(a.outputScopes && {outputScopes:a.outputScopes}),
     })) as {
-      matrix: { revision: number; title: string; stage: string };
+      matrix: Pick<Cache, 'revision' | 'title' | 'display' | 'stage'>;
       repositories: { repoId: string; base: string | null }[];
     };
     for (const {binding, snapshotBase} of targets) {
@@ -566,6 +569,7 @@ export class PeerClient {
       session,
       revision: r.matrix.revision,
       title: r.matrix.title,
+      ...(r.matrix.display && { display: r.matrix.display }),
       stage: r.matrix.stage,
     };
     this.save(m);
@@ -620,11 +624,11 @@ export class PeerClient {
       b = all.find((x) => x.repoId === a.repoId);
     if (name === 'pararepo_context') return { handled: true, value: { matrix: m, workspaces: all } };
     if (name === 'pararepo_revise') {
-      const {matrixId, revision, reason, title, goal, contract, dependencies, outputScopes} = a;
+      const {matrixId, revision, reason, title, goal, contract, dependencies, outputScopes, display} = a;
       const revised = await call('pararepo_shared_revise', {
-        matrixId, revision, reason, title, goal, contract, dependencies, outputScopes, sessionId: session,
-      }) as { revision: number; title: string; stage: string };
-      this.save({...m, revision: revised.revision, title: revised.title, stage: revised.stage});
+        matrixId, revision, reason, title, goal, contract, dependencies, outputScopes, display, sessionId: session,
+      }) as Pick<Cache, 'revision' | 'title' | 'display' | 'stage'>;
+      this.save({...m, revision: revised.revision, title: revised.title, display: revised.display, stage: revised.stage});
       return {handled: true, value: revised};
     }
     if (name === 'pararepo_finish') {

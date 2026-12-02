@@ -1,0 +1,29 @@
+.desktop-update-button {
+  position: fixed;
+  inset-inline-start: 16px;
+  inset-block-end: 16px;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  padding: 0;
+  border: 1px solid var(--control-edge);
+  border-radius: 50%;
+  background: var(--paper-50);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.desktop-update-button:hover {
+  background: var(--paper-100);
+}
+
+.desktop-update-button:active {
+  background: var(--paper-200);
+}
+
+.desktop-update-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}

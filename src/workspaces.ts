@@ -187,6 +187,15 @@ export function finalizeIntegration(cwd: string, options: { path: string; base: 
   })
   return record
 }
+export function assertPendingConflict(cwd: string, options: { path: string; base: Base; member: WorkspaceMember }) {
+  const { path, base, member } = options
+  const rec = load<WorkspaceRecord>(cwd, workspaceRef(path)), here = discoverRepository(path)
+  if (!rec?.members || !here || rec.path !== path || here.root !== path ||
+      here.commonDir !== discoverRepository(cwd)?.commonDir || here.branchRef !== null ||
+      rec.base !== base || here.head !== (base ?? mergeSource(member)) ||
+      memberText(rec.members) !== memberText([member]) || readRef(path, 'MERGE_HEAD') !== mergeSource(member))
+    fail('unregistered_candidate', 'The pending merge no longer matches this request’s registered inputs.')
+}
 export function readConflictResolution(cwd: string, options: { path: string; base: Base; member: WorkspaceMember }): string | null {
   const { path, base, member } = options
   try {

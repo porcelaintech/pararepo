@@ -9,13 +9,17 @@
   --color-card-foreground: var(--ink);
   --color-primary: var(--ink);
   --color-primary-foreground: var(--surface);
-  --color-background: var(--background);
+  --color-background: var(--background, var(--surface));
   --color-foreground: var(--ink);
   --color-muted-foreground: var(--muted);
   --color-border: var(--line);
-  --color-accent: var(--green-soft);
+  --color-accent: var(--selection-surface);
   --color-accent-foreground: var(--ink);
-  --color-ring: var(--muted);
+  --color-ring: var(--focus-ring);
+  --color-input: var(--control-edge);
+  --color-secondary: var(--soft);
+  --color-secondary-foreground: var(--ink);
+  --color-destructive: var(--heading-ink);
 }
 .catalog-sidebar > .mx-auto { width:100%; max-width:100%; }
 .catalog-sidebar { --background:var(--sidebar-paper); --border:var(--line); }
@@ -32,7 +36,16 @@
   }
 }
 
-.catalog-sidebar [aria-current="page"] [data-slot="tree-item-label"]:not(:hover) { background:var(--sidebar-paper); }
+.catalog-sidebar [aria-current="page"] [data-slot="tree-item-label"] {
+  background:var(--selection-surface); box-shadow:inset 2px 0 var(--ink);
+}
+.catalog-sidebar [data-slot="tree-item"][data-search-match="true"] [data-slot="tree-item-label"] {
+  background:var(--selection-surface); text-decoration:underline;
+}
+.catalog-sidebar [data-slot="tree-item"]:focus-visible [data-slot="tree-item-label"] {
+  outline:2px solid var(--focus-ring); outline-offset:2px;
+}
+.catalog-sidebar [data-slot="tree-item-label"] { font:var(--type-control); }
 
 /* Root repositories start in the disclosure column. Children keep the ReUI indentation. */
 .catalog-sidebar [role="treeitem"][aria-level="1"][data-folder="false"] > [data-slot="tree-item-label"] {
@@ -47,6 +60,6 @@
 }
 
 .repo-context-menu {
-  min-width:112px; padding:3px; border:1px solid var(--line); border-radius:6px;
-  background:var(--surface); color:var(--ink); box-shadow:0 3px 12px rgb(0 0 0 / 12%);
+  min-width:112px; padding:3px; border:1px solid var(--paper-300); border-radius:6px;
+  background:var(--surface); color:var(--ink);
 }

@@ -1,5 +1,5 @@
 export type Origin = {kind: 'commit'; oid: string} | {kind: 'empty' | 'unknown'}
-export type Task = {matrixId: string; revision: number; title: string; origin: Origin}
+export type Task = {matrixId: string; revision: number; title: string; module?: string; displayName?: string; compactName?: string; colorIndex?: number; origin: Origin}
 export type Active = Task & {
   submittedOid?: string
   receiptPending?: boolean

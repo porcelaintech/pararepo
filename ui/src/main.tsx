@@ -7,6 +7,7 @@ import '@fontsource-variable/noto-sans-sc'
 import '@fontsource-variable/roboto-mono'
 import './spinner.css'
 import './layout.css'
+import './control-colors.css'
 
 const brandIcon = new URL('./assets/pararepo-mark.svg?no-inline', import.meta.url).href
 

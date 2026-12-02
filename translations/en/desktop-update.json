@@ -1,0 +1,9 @@
+{
+  "ui/src/components/DesktopUpdateButton.tsx": {
+    "检查更新": "Check for Updates"
+  },
+  "packaging/Pararepo.swift": {
+    "Pararepo 暂时无法安装更新": "Pararepo couldn’t install the update",
+    "alert.addButton(withTitle: \"重试\")": "alert.addButton(withTitle: \"Retry\")"
+  }
+}

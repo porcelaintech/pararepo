@@ -1,0 +1,21 @@
+/* Product text roles used by both editions. See docs/design/typography.md. */
+:root {
+  --font-ui: "Inter Variable", "Noto Sans SC Variable", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "Roboto Mono Variable", ui-monospace, "Noto Sans SC Variable", monospace;
+
+  --type-page: 600 2rem/2.5rem var(--font-ui);
+  --type-dialog: 600 1.125rem/1.625rem var(--font-ui);
+  --type-section: 600 1rem/1.5rem var(--font-ui);
+  --type-group: 600 0.875rem/1.25rem var(--font-ui);
+  --type-item: 500 0.8125rem/1.25rem var(--font-ui);
+  --type-control: var(--type-item);
+  --type-body: 400 0.875rem/1.375rem var(--font-ui);
+  --type-label: 500 0.75rem/1.125rem var(--font-ui);
+  --type-meta: 400 0.75rem/1.125rem var(--font-ui);
+  --type-code: 400 0.75rem/1.125rem var(--font-mono);
+  --type-brand: 700 1.125rem/1.3125rem var(--font-ui);
+}
+
+@media (max-width: 800px) {
+  :root { --type-page: 600 1.75rem/2.25rem var(--font-ui); }
+}

@@ -113,10 +113,6 @@ test('a documented project around one checkout reuses the registered repository 
     assert.equal(inspectRepoFolder(selected).name, '平行工作台');
   }
   assert.deepEqual(codexProjectRepository({ host: 'codex', cwd: root }), { repoPaths: [root] });
-  rt.observeIntakeTool('codex:wrapper', 1, root);
-  rt.observeIntakeTool('codex:wrapper', 2, linked);
-  assert.deepEqual(rt.db.prepare('SELECT repo FROM intake_turns WHERE session=? ORDER BY prompt').all('codex:wrapper')
-    .map(row => row.repo), [repoId, repoId]);
   const view = decodeOverview(rt.overview());
   const repo = view.repos.find(item => item.id === repoId)!;
   assert.equal(repo.name, '平行工作台');

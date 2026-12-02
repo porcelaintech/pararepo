@@ -1,0 +1,27 @@
+/* Paper / Sage reference palette and shared UI roles. */
+:root {
+  --paper-50: #F3F1EC;
+  --paper-100: #EDEBE6;
+  --paper-200: #D9D7D2;
+  --paper-300: #BFBDB9;
+  --paper-500: #888681;
+  --paper-600: #6D6C67;
+  --paper-700: #54524E;
+  --paper-800: #3C3A36;
+  --paper-900: #252420;
+  --sage-700: #445941;
+
+  --paper: var(--paper-50);
+  --surface: var(--paper-50);
+  --sidebar-paper: var(--paper-100);
+  --soft: var(--paper-100);
+  --line: var(--paper-200);
+  --ink: var(--paper-800);
+  --muted: var(--paper-700);
+  --heading-ink: var(--paper-900);
+  --control-edge: var(--paper-600);
+  --selection-surface: var(--paper-200);
+  --focus-ring: var(--sage-700);
+  --attention-ink: var(--sage-700);
+  --trace-line: var(--sage-700);
+}

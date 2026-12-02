@@ -3,15 +3,16 @@ import { verifyExternalSnapshot, withSnapshotPublication } from './snapshot-publ
 import { isClosedStage } from './store.ts';
 import {verifyConsumedInputs} from './input-contracts.ts';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { LocalRuntime } from './local.ts';
 import { GovernanceError, assertFixedWorktree, git, gitResult, readRef } from './git.ts';
 import {
   acceptExternal,
   acceptIntegration,
+  assertPendingConflict,
   authorityState,
   getReceipt,
   IntegrationConflict,
@@ -327,7 +328,7 @@ export async function submitTask(
       reject('unsubmitted_changes', 'The submitted worktree still has uncommitted changes.');
     if (candidate === b.base) reject('empty_submission', emptySubmissionReason(b));
     await verifyConsumedInputs(rt, matrixId, b, candidate);
-    rt.store.reportSubmission(matrixId, m.revision, repoId, 'source_fixed');
+    rt.store.reportSubmission(matrixId, m.revision, repoId, 'source_fixed', candidate);
     rt.writeJournal('submitted-source:' + m.digest + ':' + repoId, candidate);
     await requireDeliveryCheck(rt, matrixId, repoId, b.profile);
     if (['developing', 'planned', 'blocked', 'validating'].includes(m.stage))
@@ -407,6 +408,105 @@ function clear(rt: LocalRuntime, key: string) {
 function save(rt: LocalRuntime, intent: Intent) {
   rt.writeJournal(activeIndex(intent.repo), intent);
 }
+function conflictFile(root: string, file: string) {
+  const [relativePath] = validatedPaths(root, [file]);
+  const target = join(root, relativePath);
+  if (realpathSync(dirname(target)) !== dirname(target))
+    reject('invalid_conflict_files', 'Select a file inside the registered integration worktree.');
+  return { target, stat: lstatSync(target, { throwIfNoEntry: false }) };
+}
+export function resolveTaskConflict(rt: LocalRuntime, input: {
+  matrixId: string;
+  repoId: string;
+  requestId: string;
+  resolutions?: { path: string; content: string | null }[];
+}) {
+  const { matrixId, repoId, requestId, resolutions } = input;
+  const root = local(rt, repoId);
+  const gate = operationGate(rt, 'receive:' + repoId);
+  try {
+    const m = rt.store.getMatrix(matrixId);
+    const q = rt.store.getRequest(requestId);
+    if (q.matrixId !== matrixId || q.repoId !== repoId || q.revision !== m.revision)
+      reject('conflict_request_mismatch', 'Select a reception request for this Matrix, repository and revision.');
+    if (q.state !== 'blocked' || !q.conflictPath) {
+      if (q.resolution && ['queued', 'claimed', 'accepted'].includes(q.state))
+        return { requestId, resolution: q.resolution };
+      reject('conflict_request_inactive', 'This request has no pending merge conflict.');
+    }
+    const b = rt.assertBound(matrixId, repoId);
+    const path = q.conflictPath;
+    const conflict = {
+      path, base: q.base,
+      member: { matrixId, workspace: b.path, commit: q.candidate, resolution: q.resolution },
+    };
+    if (!readRef(path, 'MERGE_HEAD')) {
+      const resolution = readConflictResolution(root.cwd, conflict);
+      if (resolution) return { requestId, resolution };
+    }
+    assertPendingConflict(root.cwd, conflict);
+    const outstanding = git(path, ['ls-files', '--unmerged', '-z']).split('\0').filter(Boolean)
+      .map(row => row.slice(row.indexOf('\t') + 1));
+    const operation = 'conflict-edit:' + hash(requestId, q.base, path);
+    // Staging clears Git's unmerged entries. Preserve their scope for a retry after a failed commit.
+    const files = rt.readJournal<string[]>(operation) ?? [...new Set(outstanding)];
+    if (!resolutions) {
+      const previews: { path: string; content: string }[] = [];
+      let remainingBytes = 128 * 1024;
+      for (const file of files) {
+        const { target, stat } = conflictFile(path, file);
+        if (!stat?.isFile() || stat.size > Math.min(65536, remainingBytes)) continue;
+        const content = readFileSync(target, 'utf8');
+        if (content.includes('\0') || content.includes('\uFFFD')) continue;
+        previews.push({ path: file, content });
+        remainingBytes -= stat.size;
+      }
+      return { requestId, files, previews };
+    }
+    if (!files.length || resolutions.length !== files.length ||
+        new Set(resolutions.map(file => file.path)).size !== files.length ||
+        resolutions.some(file => !files.includes(file.path))) {
+      reject('invalid_conflict_files', 'Provide a resolution for each listed file in this merge conflict.');
+    }
+    const autoMerge = readRef(path, 'AUTO_MERGE');
+    if (!autoMerge) reject('missing_merge_snapshot', 'This merge needs Git’s automatic merge snapshot for scoped resolution.');
+    const outsideConflict = [
+      git(path, ['diff', '--cached', '--no-renames', '--name-only', '-z', autoMerge]),
+      git(path, ['diff', '--no-renames', '--name-only', '-z']),
+      git(path, ['ls-files', '--others', '--exclude-standard', '-z']),
+    ].flatMap(out => out.split('\0').filter(Boolean)).some(file => !files.includes(file));
+    if (outsideConflict)
+      reject('unrelated_integration_edits', 'There are edits outside this conflict. Preserve them separately before using scoped resolution.');
+    const edits = resolutions.map(({path: file, content}) => {
+      const { target, stat } = conflictFile(path, file);
+      if (stat && !stat.isFile() && !stat.isSymbolicLink())
+        reject('invalid_conflict_files', 'Select a regular file inside the registered integration worktree.');
+      return { target, mode: stat?.isFile() ? stat.mode & 0o777 : 0o644, content };
+    });
+    rt.writeJournal(operation, files);
+    for (const { target, mode, content } of edits) {
+      if (content === null) {
+        rmSync(target, { force: true });
+        continue;
+      }
+      const temporary = join(dirname(target), '.pararepo-resolution-' + randomUUID());
+      try {
+        writeFileSync(temporary, content, { flag: 'wx', mode });
+        renameSync(temporary, target);
+      } finally {
+        rmSync(temporary, { force: true });
+      }
+    }
+    git(path, ['--literal-pathspecs', 'add', '-A', '--', ...files]);
+    git(path, [...identity, 'commit', '--no-edit']);
+    const resolution = readConflictResolution(root.cwd, conflict);
+    if (!resolution) reject('incomplete_candidate', 'The resolution is not yet a clean, fixed merge candidate.');
+    return { requestId, resolution };
+  } finally {
+    gate.close();
+  }
+}
+
 async function refreshQueue(rt: LocalRuntime, repo: string, cwd: string, base: string | null) {
   for (const q of rt.store.receptionQueue(repo)) {
     let resolved: { path: string; commit: string } | undefined;
@@ -885,7 +985,7 @@ function fulfilled(rt: LocalRuntime, m: Matrix) {
 }
 export async function finishTask(
   rt: LocalRuntime,
-  input: { matrixId: string; research?: { repoId: string; path: string; label?: string } },
+  input: { matrixId: string; research?: { repoId: string; path: string; label?: string }; saveResearchReport?: boolean },
 ) {
   const gate = operationGate(rt, 'finish:' + input.matrixId);
   try {
@@ -927,6 +1027,26 @@ export async function finishTask(
         [path] = validatedPaths(b.path, [file.path]);
       if (!/\.(md|txt|json|csv)$/i.test(path))
         reject('invalid_research_result', 'Provide a text report, CSV or JSON research result.');
+      if (input.saveResearchReport) {
+        for (const repoId of m.repoIds) {
+          if (repoId !== file.repoId) assertFixedWorktree(rt.assertWorkspaceIdentity(m.id, repoId).path);
+        }
+        const pending = git(b.path, ['-c', 'status.renames=false', 'status', '--porcelain=v1', '-z',
+          '--untracked-files=all', '--ignore-submodules=none']).split('\0').filter(Boolean);
+        if (pending.some(row => row.slice(3) !== path))
+          reject('unsubmitted_changes', 'The research worktree has pending changes besides the selected report. Preserve them before delivery.');
+        if (pending.length) {
+          const report = join(b.path, path);
+          const stat = lstatSync(report, { throwIfNoEntry: false });
+          if (!stat?.isFile() || realpathSync(report) !== report)
+            reject('invalid_research_result', 'The report must be a regular file inside the registered worktree.');
+          const contents = readFileSync(report, 'utf8');
+          if (!contents.trim() || contents.includes('\uFFFD'))
+            reject('invalid_research_result', 'The report must be nonempty UTF-8 text.');
+          git(b.path, ['--literal-pathspecs', 'add', '--', path]);
+          git(b.path, [...identity, '--literal-pathspecs', 'commit', '--only', '-qm', 'Preserve research report', '--', path]);
+        }
+      }
       const head =
         readRef(b.path, 'HEAD') ??
         reject('uncommitted_report', 'Commit the report to the task branch before returning it.');

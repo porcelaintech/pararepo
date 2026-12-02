@@ -43,7 +43,7 @@ export function GlobalWorkbench({ data, selectRepo, openMatrix }: {
     <header className="board-panel-heading global-section-heading">
       <CircleDot size={16} aria-hidden="true"/>
       <h2>{filtering ? '待你确认' : executing === null ? '执行状态待核实' : '正在执行'}</h2>
-      {awaiting > 0 && <Button variant="ghost" size="xs" className="ml-auto" aria-pressed={filtering}
+      {awaiting > 0 && <Button variant="ghost" size="xs" className="ml-auto" data-attention={filtering ? undefined : true} aria-pressed={filtering}
         onClick={() => setShowAnswers(shown => !shown)}>{filtering ? '返回总览' : '等你确认 ' + awaiting}</Button>}
     </header>
     {!filtering && executing === 0 && <p className="board-quiet">当前没有任务在执行</p>}

@@ -23,7 +23,7 @@ export function installerFiles(language = 'zh') {
 }
 
 const buildOnly = new Set([
-  'packaging/Info.plist', 'packaging/Pararepo.swift', 'packaging/cli-launch.sh',
+  'packaging/Info.plist', 'packaging/Pararepo.swift', 'packaging/UpdateTestDriver.swift', 'packaging/cli-launch.sh',
   'packaging/smoke.mjs', 'packaging/dmg-smoke.mjs', firstOpenGuide,
   ...commands.map(name => 'packaging/' + name),
 ]);

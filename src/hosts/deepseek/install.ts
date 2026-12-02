@@ -6,7 +6,10 @@ import { dirname, join, isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const pluginName = '@pararepo/deepseek-host'
-const legacyAdapter = '7b43223f92eb8229f361209b6c510c00b86a033212f0d69141bc313d0b743c66'
+const adapterHashes = new Set([
+  '7b43223f92eb8229f361209b6c510c00b86a033212f0d69141bc313d0b743c66',
+  'c893cde11ac8e4188cdd5caa7fabe0fa7020da80b894271e2299ae7e1cd3e28d',
+])
 // Published values for the managed locale file, shared by both installer editions.
 const localeHashes = new Set([
   'b7cff76c23b57d272d833e0b3eb70f60ff87b6b0c96718042470cad2d7d25566',
@@ -14,7 +17,7 @@ const localeHashes = new Set([
 ])
 function canUpgradeFile(name: string, bytes: string) {
   const digest = createHash('sha256').update(bytes).digest('hex')
-  return (name === 'index.js' && digest === legacyAdapter) || (name === 'locale/zh.json' && localeHashes.has(digest))
+  return (name === 'index.js' && adapterHashes.has(digest)) || (name === 'locale/zh.json' && localeHashes.has(digest))
 }
 function managedFile(target: string, name: string) {
   const path = join(target, name)

@@ -1,5 +1,8 @@
 import AppKit
 import WebKit
+#if canImport(Sparkle)
+import Sparkle
+#endif
 
 private struct LaunchRecord: Decodable {
     let url: URL
@@ -11,6 +14,10 @@ private struct LaunchFailure: LocalizedError {
     var errorDescription: String? { message }
 }
 
+private var updateTestHome: String? {
+    Bundle.main.object(forInfoDictionaryKey: "PararepoUpdateTestHome") as? String
+}
+
 private func runLauncher(_ args: [String]) throws -> Data {
     guard let resources = Bundle.main.resourceURL else {
         throw LaunchFailure(message: "找不到 Pararepo 应用资源。")
@@ -20,6 +27,13 @@ private func runLauncher(_ args: [String]) throws -> Data {
     let errors = Pipe()
     process.executableURL = resources.appendingPathComponent("runtime/bin/node")
     process.arguments = [resources.appendingPathComponent("launcher/open.mjs").path] + args
+    if let home = updateTestHome {
+        var environment = ProcessInfo.processInfo.environment
+        environment["HOME"] = home
+        environment["PARAREPO_HOME"] = home + "/.pararepo"
+        environment["CODEX_HOME"] = home + "/.codex"
+        process.environment = environment
+    }
     process.standardOutput = output
     process.standardError = errors
     try process.run()
@@ -34,7 +48,7 @@ private func runLauncher(_ args: [String]) throws -> Data {
 }
 
 @MainActor
-private final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWindowDelegate {
+private final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate, NSWindowDelegate, WKScriptMessageHandler {
     private let verifyWindow: Bool
     private var window: NSWindow?
     private var webView: WKWebView?
@@ -42,6 +56,12 @@ private final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelega
     private var startup: Task<Void, Never>?
     private var verifyStatus: Int32 = 1
     private var closing = false
+#if canImport(Sparkle)
+    private var updaterController: SPUStandardUpdaterController?
+    private var updater: SPUUpdater?
+    private var waitingForInstallation = false
+    private var dashboardStoppedForUpdate = false
+#endif
     private let localError = "无法加载本机工作区。"
 
     init(verifyWindow: Bool) {
@@ -62,6 +82,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelega
             NSApp.terminate(nil)
             return
         }
+#if canImport(Sparkle)
+        if !verifyWindow {
+            startUpdater()
+        }
+#endif
         installMenus()
         openWindow()
         startup = Task {
@@ -90,7 +115,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelega
     private var isInstalled: Bool {
         let bundle = Bundle.main.bundleURL.resolvingSymlinksInPath().standardizedFileURL
         let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
-        return ["/Applications", home + "/Applications"].contains { folder in
+        let folders = updateTestHome.map { [$0 + "/Applications"] } ?? ["/Applications", home + "/Applications"]
+        return folders.contains { folder in
             let expected = URL(fileURLWithPath: folder, isDirectory: true)
                 .resolvingSymlinksInPath()
                 .appendingPathComponent("Pararepo.app").standardizedFileURL
@@ -125,7 +151,13 @@ private final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelega
     }
 
     private func load(_ url: URL) {
-        let web = WKWebView(frame: .zero)
+        let configuration = WKWebViewConfiguration()
+#if canImport(Sparkle)
+        if updater != nil || verifyWindow {
+            configuration.userContentController.add(self, name: "pararepoCheckForUpdates")
+        }
+#endif
+        let web = WKWebView(frame: .zero, configuration: configuration)
         web.navigationDelegate = self
         webView = web
         window?.contentView = web
@@ -140,6 +172,10 @@ private final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelega
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+#if canImport(Sparkle)
+        if dashboardStoppedForUpdate { return .terminateNow }
+        if waitingForInstallation { return .terminateCancel }
+#endif
         if closing { return .terminateLater }
         closing = true
         Task {
@@ -155,6 +191,18 @@ private final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelega
             NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+#if canImport(Sparkle)
+        let origin = message.frameInfo.securityOrigin
+        guard !closing, !waitingForInstallation, message.name == "pararepoCheckForUpdates",
+              message.webView === webView, message.frameInfo.isMainFrame,
+              origin.protocol == "http", origin.host == "127.0.0.1", origin.port == record?.url.port,
+              message.body as? String == "check",
+              updater?.canCheckForUpdates == true else { return }
+        updater?.checkForUpdates()
+#endif
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -224,6 +272,15 @@ private final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelega
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+#if PARAREPO_UPDATE_TEST
+        if testingUpdate {
+            Task {
+                do { try await UpdateTestDriver.testButton(in: webView) }
+                catch { FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8)) }
+            }
+            return
+        }
+#endif
         guard verifyWindow else { return }
         webView.evaluateJavaScript("document.title") { [weak self] result, error in
             guard let self, !closing else { return }
@@ -266,6 +323,66 @@ private final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelega
         NSApp.mainMenu = main
     }
 }
+
+#if canImport(Sparkle)
+extension Desktop: SPUUpdaterDelegate {
+#if PARAREPO_UPDATE_TEST
+    private var testingUpdate: Bool {
+        updateTestHome != nil && CommandLine.arguments.contains("--verify-update")
+    }
+#endif
+
+    private func startUpdater() {
+#if PARAREPO_UPDATE_TEST
+        if testingUpdate {
+            let testUpdater = SPUUpdater(hostBundle: .main, applicationBundle: .main,
+                                         userDriver: UpdateTestDriver(), delegate: self)
+            do {
+                try testUpdater.start()
+                updater = testUpdater
+            } catch {
+                FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+            }
+            return
+        }
+#endif
+        let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil)
+        updaterController = controller
+        updater = controller.updater
+    }
+
+    func updater(_ updater: SPUUpdater, shouldPostponeRelaunchForUpdate item: SUAppcastItem,
+                 untilInvokingBlock installHandler: @escaping () -> Void) -> Bool {
+        waitingForInstallation = true
+        Task {
+            await startup?.value
+            if let build = record?.build {
+                do {
+                    _ = try await Task.detached { try runLauncher(["--stop-for-update", build]) }.value
+                } catch {
+                    // Keep the downloaded update pending and allow the user to retry or quit.
+                    waitingForInstallation = false
+                    let alert = NSAlert()
+                    alert.messageText = "Pararepo 暂时无法安装更新"
+                    alert.informativeText = error.localizedDescription
+                    alert.addButton(withTitle: "重试")
+                    alert.addButton(withTitle: "退出 Pararepo")
+                    if alert.runModal() == .alertFirstButtonReturn {
+                        _ = self.updater(updater, shouldPostponeRelaunchForUpdate: item, untilInvokingBlock: installHandler)
+                    } else {
+                        NSApp.terminate(nil)
+                    }
+                    return
+                }
+            }
+            dashboardStoppedForUpdate = true
+            waitingForInstallation = false
+            installHandler()
+        }
+        return true
+    }
+}
+#endif
 
 @main
 private struct PararepoApplication {

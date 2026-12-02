@@ -1,5 +1,5 @@
-import { dependencies, outputScopes, productContract, verifyConsumedInputs } from './input-contracts.ts';
-import type { Dependency, OutputScope, ProductContract } from './store.ts';
+import { dependencies, outputScopes, productContract, taskDisplay, verifyConsumedInputs } from './input-contracts.ts';
+import type { Dependency, MatrixDisplay, OutputScope, ProductContract } from './store.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants, createReadStream } from 'node:fs';
 import { link, mkdir, open, readFile, unlink } from 'node:fs/promises';
@@ -182,6 +182,7 @@ const operations: RpcOperation[] = [
     {
       id: idSchema,
       title: { type: 'string', minLength: 1, maxLength: 200 },
+      display: taskDisplay,
       goal: { type: 'string', maxLength: 5000 },
       contract: productContract,
       sessionId: idSchema,
@@ -196,6 +197,7 @@ const operations: RpcOperation[] = [
     {
       matrixId: idSchema, sessionId: idSchema, revision: {type:'integer',minimum:1},
       reason: {type:'string',minLength:1}, title: {type:'string',minLength:1,maxLength:200},
+      display: taskDisplay,
       goal: {type:'string',minLength:1,maxLength:5000}, contract: productContract, dependencies, outputScopes,
     },
     ['matrixId','sessionId','revision','reason'],
@@ -269,6 +271,7 @@ function safeMatrix(m: Matrix) {
   return {
     id: m.id,
     title: m.title,
+    ...(m.display && { display: m.display }),
     revision: m.revision,
     repoIds: m.repoIds,
     stage: m.stage,
@@ -440,7 +443,7 @@ export function makeSharedOperations(config: SharedOperationsConfig): {
     fetchCandidate(repo.cwd, repo.binding, { commit: candidate });
     if (base && !ancestor(repo.cwd, base, candidate))
       reject('foreign_candidate', 'Submitted source does not include the registered starting point.');
-    store.reportSubmission(m.id, m.revision, id, 'source_fixed');
+    store.reportSubmission(m.id, m.revision, id, 'source_fixed', candidate);
     await verifyConsumedInputs({store,home:stateRoot},m.id,{root:repo.cwd,base,repoId:id},candidate);
     const proof = await verifyNew(repo, expected(repo, candidate, m.digest, 'fork'), [m.digest],
       () => store.reportSubmission(m.id, m.revision, id, 'validating'));
@@ -863,6 +866,7 @@ export function makeSharedOperations(config: SharedOperationsConfig): {
       return store.reviseMatrix({
         id: original.id, expectedRevision: Number(a.revision), reason: String(a.reason),
         ...(a.title !== undefined && { title: String(a.title) }),
+        ...(a.display !== undefined && { display: a.display as MatrixDisplay }),
         ...(a.goal !== undefined && { goal: String(a.goal) }),
         ...(a.contract !== undefined && { contract: a.contract as ProductContract }),
         ...(a.dependencies !== undefined && { dependencies: a.dependencies as Dependency[] }),
@@ -875,6 +879,7 @@ export function makeSharedOperations(config: SharedOperationsConfig): {
       const matrix = store.createMatrix({
         id: a.id as string,
         title: a.title as string,
+        display: a.display as MatrixDisplay | undefined,
         contract: a.contract as ProductContract,
         goal: a.goal as string | undefined,
         sessionId: a.sessionId as string | undefined,
@@ -901,6 +906,7 @@ export function makeSharedOperations(config: SharedOperationsConfig): {
             if (!winner) throw e;
             start = winner;
           }
+          store.recordSourceBound(matrix.id,matrix.revision,id,start.base);
         }
         repositories.push({ repoId: id, base: start.base });
       }

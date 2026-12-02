@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import type { LineagePage } from './repository-lineage.ts';
+export type LineagePage = { repoId: string; before?: number; limit: number };
 
 export type Stage =
   | 'planned'
@@ -35,6 +35,7 @@ type ActivityInput = {
   editedRepoIds?: string[];
   question?: string;
   waitId?: string;
+  inlineReply?: boolean;
 };
 export type Delivery = {
   evidenceId: string;
@@ -42,7 +43,9 @@ export type Delivery = {
   sources: Record<string, string>;
   outputs: ResultLink[];
 };
+export type MatrixDisplay = { module?: string; name?: string };
 export type MatrixInput = {
+  display?: MatrixDisplay;
   contract?: ProductContract;
   id?: string;
   title: string;
@@ -55,6 +58,7 @@ export type MatrixInput = {
   deliveryRequirement?: ReleaseRequirement;
 };
 type MatrixSpec = {
+  display?: MatrixDisplay;
   contract?: ProductContract;
   title: string;
   goal: string;
@@ -64,6 +68,37 @@ type MatrixSpec = {
   outputScopes?: OutputScope[];
   deliveryRequirement?: ReleaseRequirement;
 };
+function normalizeDisplay(input: MatrixDisplay): MatrixDisplay {
+  check(input && typeof input === 'object' && !Array.isArray(input) &&
+    Object.keys(input).every(key => key === 'module' || key === 'name') &&
+    (input.module !== undefined || input.name !== undefined), 'invalid task display');
+  const normalized: MatrixDisplay = {};
+  for (const key of ['module','name'] as const) {
+    if (input[key] === undefined) continue;
+    const text = nonempty(input[key], 'task display ' + key).trim();
+    check(!/[\u0000-\u001f\u007f]/.test(text) && [...text].length <= (key === 'module' ? 60 : 120), 'invalid task display ' + key);
+    normalized[key] = text;
+  }
+  return normalized;
+}
+
+// Legacy revisions may have a declared common output directory but no display
+// metadata. Offer that explicit context without exposing task workspace paths.
+export type LineagePresentationLabel = MatrixDisplay & {compactName?: string; colorIndex?: number};
+function lineageDisplay(spec: MatrixSpec, configured?: LineagePresentationLabel) {
+  const module = spec.display?.module || configured?.module;
+  const name = spec.display?.name || configured?.name;
+  const display = {
+    ...(name && {displayName:name}),
+    ...(configured?.compactName && (!spec.display?.name || spec.display.name === configured.name) && {compactName:configured.compactName}),
+    ...(configured?.colorIndex !== undefined && {colorIndex:configured.colorIndex}),
+  };
+  if (module) return {module, ...display};
+  const dirs = new Set(spec.outputScopes?.flatMap(scope => scope.paths.map(path =>
+    path.includes('/') ? path.slice(0,path.indexOf('/')) : '')));
+  const [dir] = dirs;
+  return dirs.size === 1 && dir && /^[\p{L}\p{N}_-][\p{L}\p{N}_. -]{0,79}$/u.test(dir) ? {module:dir, ...display} : display;
+}
 export type MatrixFailure = { at: string; reason: string; phase: Stage | null };
 const activityFreshnessMs = 5 * 60_000;
 
@@ -169,6 +204,75 @@ function check(ok: unknown, message: string): asserts ok {
   if (!ok) throw new Error(message);
 }
 
+type MatrixRevisionIdentity = {matrixId:string; revision:number};
+type LineageAttempt = MatrixRevisionIdentity & {requestId:string; candidateOid:string; evidenceId:string; state:string};
+type Recorded = { seq: number; at: string; event: string; body: string };
+type AttemptEvent = Recorded & { requestId: string };
+type Milestone = Recorded & MatrixRevisionIdentity;
+export type EngineeringHistory = { attempts: LineageAttempt[]; events: AttemptEvent[]; milestones: Milestone[] };
+const requestEvents = "'request.queued','request.withdrawn','request.base_refreshed','request.conflict_blocked','request.conflict_resolved','request.accepted'";
+const claimEvents = "'claim.granted','claim.released','publication.reserved'";
+
+// Earlier releases discarded requests.claim when returning a request to the queue.
+// Preserve the durable grant's original membership for indexed reads, including
+// future grants made by older local clients writing to the same ledger.
+export function initializeLineageIndexes(db: DatabaseSync) {
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lineage_claim_members'").get()) return;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lineage_claim_members'").get()) {
+      db.exec(`
+        CREATE INDEX lineage_attempts ON requests(repo,matrix,rev,seq);
+        CREATE INDEX lineage_request_events ON events(json_extract(body,'$.requestId'),seq) WHERE event IN (${requestEvents});
+        CREATE INDEX lineage_replacements ON events(json_extract(body,'$.previous'),seq) WHERE event='request.replaced';
+        CREATE TABLE lineage_claim_members(request TEXT NOT NULL,claim TEXT NOT NULL,PRIMARY KEY(request,claim)) WITHOUT ROWID;
+        INSERT OR IGNORE INTO lineage_claim_members SELECT member.value,e.entity
+          FROM events e JOIN json_each(e.body,'$.requests') member WHERE e.event='claim.granted';
+        CREATE TRIGGER index_lineage_grants AFTER INSERT ON events WHEN NEW.event='claim.granted'
+        BEGIN
+          INSERT OR IGNORE INTO lineage_claim_members SELECT value,NEW.entity FROM json_each(NEW.body,'$.requests');
+        END;
+      `);
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+function readEngineeringHistory(db: DatabaseSync,repoId: string,active: MatrixRevisionIdentity[],batches: {members: MatrixRevisionIdentity[]}[]): EngineeringHistory {
+  const keys = new Map<string, [string, number]>();
+  for (const {matrixId,revision} of [...active,...batches.flatMap(batch=>batch.members)]) {
+    const pair: [string, number] = [matrixId,revision];
+    keys.set(JSON.stringify(pair),pair);
+  }
+  if (!keys.size) return { attempts: [] as LineageAttempt[], events: [] as AttemptEvent[], milestones: [] as Milestone[] };
+  const pairs = JSON.stringify([...keys.values()]);
+  const attempts = db.prepare(`SELECT q.id AS requestId,q.matrix AS matrixId,q.rev AS revision,q.candidate AS candidateOid,
+    q.evidence AS evidenceId,q.state FROM json_each(?) k CROSS JOIN requests q
+    WHERE q.repo=? AND q.matrix=json_extract(k.value,'$[0]') AND q.rev=json_extract(k.value,'$[1]') ORDER BY q.seq`)
+    .all(pairs,repoId) as LineageAttempt[];
+  const ids = JSON.stringify(attempts.map(q=>q.requestId));
+  const events = db.prepare(`SELECT e.seq,e.at,e.event,e.body,q.value AS requestId FROM json_each(?) q CROSS JOIN events e
+    WHERE json_extract(e.body,'$.requestId')=q.value AND e.event IN (${requestEvents})
+    UNION ALL SELECT e.seq,e.at,e.event,e.body,q.value FROM json_each(?) q CROSS JOIN events e
+    WHERE e.event='request.replaced' AND json_extract(e.body,'$.previous')=q.value
+    UNION ALL SELECT e.seq,e.at,e.event,e.body,q.value FROM json_each(?) q CROSS JOIN lineage_claim_members m CROSS JOIN events e
+    WHERE m.request=q.value AND e.entity=m.claim AND e.event IN (${claimEvents})
+    ORDER BY seq`).all(ids,ids,ids) as AttemptEvent[];
+  const milestones = db.prepare(`SELECT e.seq,e.at,e.event,e.body,e.entity AS matrixId,json_extract(k.value,'$[1]') AS revision
+    FROM json_each(?) k CROSS JOIN events e WHERE e.entity=json_extract(k.value,'$[0]')
+    AND json_extract(e.body,'$.revision')=json_extract(k.value,'$[1]')
+    AND ((e.event IN ('source.bound','source.fixed') AND json_extract(e.body,'$.repoId')=?)
+      OR (e.event IN ('matrix.created','matrix.revised') AND EXISTS(
+        SELECT 1 FROM specs s WHERE s.matrix=e.entity AND s.rev=json_extract(k.value,'$[1]')
+          AND s.digest=json_extract(e.body,'$.digest')
+          AND ? IN (SELECT value FROM json_each(s.body,'$.repoIds')))))
+    ORDER BY e.seq`).all(pairs,repoId,repoId) as Milestone[];
+  return { attempts,events,milestones };
+}
+
 export class GovernanceStore {
   private db: DatabaseSync;
   constructor(path: string) {
@@ -227,6 +331,7 @@ export class GovernanceStore {
         at TEXT NOT NULL, body TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS events_by_entity ON events(entity,event,seq);
     `);
+    initializeLineageIndexes(this.db);
     if (!this.db.prepare('PRAGMA table_info(matrix_activity)').all().some(column => column.name === 'started'))
       this.transaction(() => {
         if (!this.db.prepare('PRAGMA table_info(matrix_activity)').all().some(column => column.name === 'started'))
@@ -386,6 +491,7 @@ export class GovernanceStore {
     }
     return {
       title: nonempty(v.title, 'requirement title'),
+      ...(v.display !== undefined && {display:normalizeDisplay(v.display)}),
       ...(v.contract && { contract: {
         scope: nonempty(v.contract.scope, 'product scope'),
         acceptance: nonempty(v.contract.acceptance, 'observable acceptance'),
@@ -452,8 +558,20 @@ export class GovernanceStore {
       updatedAt: r.changed,
     };
   }
-  reportSubmission(matrixId: string, revision: number, repoId: string, milestone: 'source_fixed' | 'validating') {
-    this.write('INSERT OR REPLACE INTO progress_reports VALUES(?,?,?,?)', matrixId, revision, repoId, milestone);
+  recordSourceBound(matrixId: string, revision: number, repoId: string, base: string | null) {
+    this.transaction(() => {
+      if (!this.row(`SELECT 1 FROM events WHERE entity=? AND event='source.bound'
+          AND json_extract(body,'$.repoId')=? LIMIT 1`, matrixId, repoId))
+        this.emit('source.bound',matrixId,{revision,repoId,base});
+    });
+  }
+  reportSubmission(matrixId: string, revision: number, repoId: string, milestone: 'source_fixed' | 'validating', candidate?: string) {
+    this.transaction(() => {
+      this.write('INSERT OR REPLACE INTO progress_reports VALUES(?,?,?,?)', matrixId, revision, repoId, milestone);
+      if (milestone === 'source_fixed' && candidate && !this.row(`SELECT 1 FROM events WHERE entity=? AND event='source.fixed'
+        AND json_extract(body,'$.revision')=? AND json_extract(body,'$.repoId')=? AND json_extract(body,'$.candidate')=? LIMIT 1`,
+        matrixId,revision,repoId,candidate)) this.emit('source.fixed',matrixId,{revision,repoId,candidate});
+    });
   }
   private lastMatrixFailure(id: string): MatrixFailure | null {
     const failed = this.row(`SELECT seq,at,body FROM events WHERE entity=? AND event='matrix.stage'
@@ -503,6 +621,7 @@ export class GovernanceStore {
       check(!v.editedRepoIds || a?.state !== 'paused', 'Resume the paused Matrix before observing its edits');
       const question = v.question?.trim().replace(/\s+/gu, ' ');
       check(!v.phase || v.state === 'working', 'Only ongoing work can report a phase');
+      check(!v.inlineReply || (v.state === 'working' && v.waitId), 'An inline reply must resume a specific wait');
       if (v.state === 'awaiting_user') {
         check(question && question.length <= 240 && !v.waitId, 'Provide a brief question for the dashboard');
         if (a?.state === 'awaiting_user') {
@@ -516,7 +635,8 @@ export class GovernanceStore {
         check(!v.question, 'Only a wait can include a question');
         if (a?.state === 'awaiting_user') {
           check(v.waitId === a.wait_id, 'Resume the current question by its wait ID');
-          check(v.promptSequence > a.prompt, 'Wait for a new message in the original conversation');
+          check(v.promptSequence > a.prompt || (v.inlineReply && v.promptSequence === a.prompt),
+            'Wait for a user answer in the original conversation');
         } else if (v.waitId) {
           check(a?.wait_id === v.waitId && a.prompt === v.promptSequence && a.state === 'working',
             'This question is no longer waiting for a reply');
@@ -583,10 +703,12 @@ export class GovernanceStore {
       }
     });
   }
-  activeMatricesForSession(sessionId: string): Matrix[] {
+  activeMatricesForSession(sessionId: string, prompt?: number): Matrix[] {
     return this.rows(
-      "SELECT id FROM matrices WHERE session=? AND stage NOT IN ('delivered','cancelled','superseded') ORDER BY created,id",
-      sessionId,
+      `SELECT m.id FROM matrices m WHERE m.session=? AND m.stage NOT IN ('delivered','cancelled','superseded')
+        AND (? IS NULL OR EXISTS (SELECT 1 FROM matrix_activity a WHERE a.matrix=m.id AND a.rev=m.rev AND a.prompt=?))
+        ORDER BY m.created,m.id`,
+      sessionId, prompt ?? null, prompt ?? null,
     ).map((r) => this.getMatrix(r.id));
   }
   withUnsubmittedMatrix<T>(matrixId: string, repoId: string, action: () => T): T {
@@ -612,7 +734,8 @@ export class GovernanceStore {
         !this.row("SELECT 1 FROM requests WHERE matrix=? AND state IN ('queued','blocked','claimed')", m.id),
         'withdraw or reconcile active requests before revising',
       );
-      const spec = this.spec({ ...m, ...v, sessionId: m.sessionId ?? undefined }, v.id),
+      const display = v.display === undefined ? m.display : {...m.display, ...normalizeDisplay(v.display)};
+      const spec = this.spec({ ...m, ...v, display, sessionId: m.sessionId ?? undefined }, v.id),
         rev = m.revision + 1,
         digest = hash({ matrixId: m.id, revision: rev, spec });
       this.requireEditableScopes(m);
@@ -1475,11 +1598,12 @@ export class GovernanceStore {
       data: parse(e.body),
     }));
   }
-  repositoryLineage({repoId, before, limit}: LineagePage) {
+  repositoryLineage({repoId, before, limit}: LineagePage, includeEngineering = false, labels?: ReadonlyMap<string, LineagePresentationLabel>) {
     check(Number.isSafeInteger(limit) && limit > 0 && limit <= 50 &&
       (before === undefined || Number.isSafeInteger(before) && before > 0), 'invalid lineage page');
     return this.transaction(() => {
       const repo = this.getRepo(repoId);
+      const observedAt = now();
       const events = this.rows(
         "SELECT seq,event,at,body FROM events WHERE entity=? AND event IN ('repo.registered','repo.trusted') " +
         "AND seq<? ORDER BY seq DESC LIMIT ?", repoId, before ?? Number.MAX_SAFE_INTEGER, limit + 1,
@@ -1494,7 +1618,7 @@ export class GovernanceStore {
           ...(row.event === 'repo.trusted' && !data.claimId && data.evidence && {externalEvidenceId: data.evidence}),
           claimId: data.claimId, members: [] as Array<{
             requestId: string; matrixId: string; revision: number; title: string; candidateOid: string;
-            acceptedOid: string; integrationEvidenceId: string; resolutionOid?: string;
+            acceptedOid: string; integrationEvidenceId: string; resolutionOid?: string; module?: string; displayName?: string; compactName?: string; colorIndex?: number;
           }>,
         }];
       });
@@ -1509,8 +1633,9 @@ export class GovernanceStore {
           const batch = claims.get(row.claim)!;
           const receipt = parse<Acceptance>(row.receipt);
           if (receipt.acceptedHead !== batch.head || receipt.candidate !== row.candidate || receipt.requestId !== row.id) continue;
+          const spec = parse<MatrixSpec>(row.spec);
           batch.members.push({
-            requestId:row.id, matrixId:row.matrix, revision:row.rev, title:parse<MatrixSpec>(row.spec).title,
+            requestId:row.id, matrixId:row.matrix, revision:row.rev, title:spec.title, ...lineageDisplay(spec,labels?.get(String(row.matrix))),
             candidateOid:row.candidate, acceptedOid:receipt.acceptedHead, integrationEvidenceId:receipt.evidenceId,
             ...(row.resolution && {resolutionOid:row.resolution}),
           });
@@ -1525,17 +1650,19 @@ export class GovernanceStore {
           AND json_extract(s.body,'$.target')='repo_accepted'
           AND ? IN (SELECT value FROM json_each(s.body,'$.repoIds'))
           AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.matrix=m.id AND r.rev=m.rev AND r.repo=?)
-        ORDER BY m.changed DESC,m.id`, repoId,repoId,repoId).map(row => ({
-          matrixId: String(row.id), revision: Number(row.rev), title: parse<MatrixSpec>(row.body).title,
+        ORDER BY m.changed DESC,m.id`, repoId,repoId,repoId).map(row => {
+          const spec = parse<MatrixSpec>(row.body);
+          return {matrixId: String(row.id), revision: Number(row.rev), title: spec.title, ...lineageDisplay(spec,labels?.get(String(row.id))),
           digest: String(row.digest), stage: String(row.stage), claimId: row.claim as string | null,
           request: row.request_id ? {
             id: String(row.request_id), state: String(row.request_state), candidateOid: String(row.candidate),
             integrationBase: row.base as string | null, forkEvidenceId: String(row.evidence),
             ...(row.resolution && {resolutionOid:String(row.resolution)}),
-          } : null,
-        })) : [];
+          } : null};
+        }) : [];
       const publicationClaim = before === undefined ? this.row('SELECT claim FROM publications WHERE repo=?',repoId)?.claim as string | undefined : undefined;
-      return {trustedHead: repo.trustedHead, active, batches, publicationClaim,
+      return {trustedHead: repo.trustedHead, active, batches, publicationClaim, observedAt,
+        history: includeEngineering ? readEngineeringHistory(this.db,repoId,active,batches) : undefined,
         nextBefore: events.length > limit ? Number(events[limit - 1].seq) : null};
     }, true);
   }

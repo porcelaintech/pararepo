@@ -28,6 +28,10 @@ export type Binding = {
   branch: string;
   profile: string;
 };
+export interface RepositoryOverviewDetails {
+  trustedHeadCommittedAt?: string;
+  pendingReceipts?: string[];
+}
 // Disable rename detection so every NUL-delimited record has one literal path.
 function checkoutChanges(path: string, paths: string[] = []) {
   const status = gitResult(path, ['--no-optional-locks', '--literal-pathspecs', '-c', 'status.renames=false',
@@ -38,6 +42,12 @@ function checkoutChanges(path: string, paths: string[] = []) {
   }
   const changes = status.stdout.split('\0').filter(Boolean).map(row => ({status:row.slice(0,2), path:row.slice(3)}));
   return {path, dirty:changes.length > 0, changes};
+}
+
+function taskCheckoutDirty(binding: Binding, source: string | null) {
+  if (!existsSync(binding.path) || readRef(binding.path, 'HEAD') !== source ||
+      gitResult(binding.path, ['symbolic-ref', '-q', 'HEAD']).stdout.trim() !== 'refs/heads/' + binding.branch) return null;
+  return checkoutChanges(binding.path)?.dirty ?? null;
 }
 
 export const defaultHome = () => resolve(process.env.PARAREPO_HOME || join(homedir(), '.pararepo'));
@@ -159,11 +169,7 @@ export class LocalRuntime {
       const submitted = this.readJournal<string>('submitted-source:' + m.digest + ':' + repoId);
       const receiptPending = !accepted && !!source && submitted === source && source !== b.base &&
         included.has(ref) && m.target === 'repo_accepted' && !isClosedStage(m.stage);
-      let dirty: boolean | null = null;
-      if ((inspectWorktrees || receiptPending) && existsSync(b.path) && readRef(b.path, 'HEAD') === source &&
-          gitResult(b.path, ['symbolic-ref','-q','HEAD']).stdout.trim() === ref) {
-        dirty = checkoutChanges(b.path)?.dirty ?? null;
-      }
+      const dirty = inspectWorktrees || receiptPending ? taskCheckoutDirty(b, source) : null;
       return { matrixId:m.id, revision:m.revision, target:m.target, stage:m.stage, source, base:b.base, accepted, submitted,
         dirty, sourceInRepo:!!source && included.has(ref), receiptPending:receiptPending && dirty === false };
     });
@@ -226,7 +232,43 @@ export class LocalRuntime {
       ...m, verifyingRepoIds: [...(running.get(m.digest) ?? [])],
     })) };
   }
-  overview({ discoverLabels = true } = {}) {
+  repositoryReceiptCandidates(repoId: string) {
+    const root = this.db.prepare('SELECT shared FROM roots WHERE id=?').get(repoId);
+    if (!root) return undefined;
+    if (root.shared) return [];
+    // The lineage projection selects open repo_accepted revisions without a receipt for this repository.
+    const {active} = this.store.repositoryLineage({repoId, limit:1});
+    return active.flatMap(({matrixId, digest}) => {
+      const submitted = this.readJournal<string>('submitted-source:' + digest + ':' + repoId);
+      if (!submitted) return [];
+      const binding = this.db.prepare('SELECT * FROM bindings WHERE matrixId=? AND repoId=?')
+        .get(matrixId, repoId) as Binding | undefined;
+      return binding && submitted !== binding.base ? [{matrixId, digest, submitted, binding}] : [];
+    }).sort((a,b) => a.matrixId < b.matrixId ? -1 : a.matrixId > b.matrixId ? 1 : 0);
+  }
+  repositoryOverviewDetails(repoId: string, trustedHead: string, knownCommittedAt?: string): RepositoryOverviewDetails {
+    if (this.store.getRepo(repoId).trustedHead !== trustedHead) return {};
+    try {
+      const root = this.root(repoId);
+      const committedAt = knownCommittedAt ?? git(root.cwd, ['--no-replace-objects', 'show', '-s', '--format=%cI',
+        '--end-of-options', trustedHead, '--']);
+      const candidates = this.repositoryReceiptCandidates(repoId);
+      const pendingReceipts: string[] = [];
+      if (candidates?.length) {
+        const merged = new Set(git(root.cwd, ['--no-replace-objects', 'for-each-ref', '--merged', trustedHead,
+          '--format=%(refname) %(objectname)', ...candidates.map(({binding}) => 'refs/heads/' + binding.branch)]).split('\n'));
+        for (const {binding, submitted} of candidates) {
+          if (merged.has('refs/heads/' + binding.branch + ' ' + submitted) && taskCheckoutDirty(binding, submitted) === false)
+            pendingReceipts.push(binding.matrixId);
+        }
+      }
+      return {trustedHeadCommittedAt: Number.isFinite(Date.parse(committedAt)) ? committedAt : undefined, pendingReceipts};
+    } catch {
+      // Keep the recorded trusted identity when the local Git evidence is unavailable.
+      return {};
+    }
+  }
+  overview({ discoverLabels = true, includeRepositoryDetails = true } = {}) {
     const data = this.verificationOverview();
     const installations = installationSummaries(this.home, data);
     const sightings = this.db.prepare('SELECT * FROM sightings ORDER BY firstSeen').all();
@@ -264,15 +306,8 @@ export class LocalRuntime {
           const name = discoverLabels ? repositoryProject(cwd,target,commonDir)?.name
             : this.readJournal<string>('repository-label:' + repo.id);
           const display = name ? {...repo,name} : repo;
-          if (!repo.trustedHead) return display;
-          try {
-            const committedAt = git(cwd, ['--no-replace-objects', 'show', '-s', '--format=%cI', '--end-of-options', repo.trustedHead, '--']);
-            const pendingReceipts = this.repositoryAudit(repo.id, false).tasks.filter(t => t.receiptPending).map(t => t.matrixId);
-            return { ...display, pendingReceipts, trustedHeadCommittedAt: Number.isFinite(Date.parse(committedAt)) ? committedAt : undefined };
-          } catch {
-            // The trusted identity is still valid evidence if its local object is unavailable.
-          }
-          return display;
+          if (!repo.trustedHead || !includeRepositoryDetails) return display;
+          return { ...display, ...this.repositoryOverviewDetails(repo.id, repo.trustedHead) };
         }),
         ...sightings.map((s) => ({
           id: 'observed-' + createHash('sha256').update(String(s.commonDir)).digest('hex'),
@@ -327,11 +362,13 @@ export class LocalRuntime {
 
   observeTaskEdit(session: string, promptSequence: number, paths: string[]) {
     if (!paths.length) return;
+    const active = this.store.activeMatricesForSession(session, promptSequence);
+    if (!active.length) return;
     const bindings = paths.map(path => this.worktreeAt(path));
     const first = bindings[0];
     const outside = paths.filter((_, index) => !bindings[index]);
     if (outside.length) {
-      const options = this.store.activeMatricesForSession(session)
+      const options = active
         .filter(m => m.activity?.state !== 'awaiting_user' && m.activity?.state !== 'paused')
         .flatMap(m => this.bindings(m.id).filter(b => !m.acceptedSources[b.repoId]));
       const notices: string[] = [];
@@ -349,9 +386,10 @@ export class LocalRuntime {
       if (notices.length) return notices.join('\n');
     }
     if (!first || !bindings.every((binding): binding is Binding => !!binding && binding.matrixId === first.matrixId)) return;
-    const m = this.store.getMatrix(first.matrixId);
+    const m = active.find(matrix => matrix.id === first.matrixId);
+    if (!m) return;
     const activity = m.activity;
-    if (m.sessionId !== session || isClosedStage(m.stage) || activity?.state === 'awaiting_user' || activity?.state === 'paused') return;
+    if (activity?.state === 'awaiting_user' || activity?.state === 'paused') return;
     this.store.recordActivity({
       editedRepoIds: [...new Set(bindings.map(binding => binding.repoId))],
       matrixId: m.id, revision: m.revision, sessionId: session, promptSequence, state: 'working', phase: 'developing',
@@ -556,9 +594,10 @@ export class LocalRuntime {
         base: fresh.trustedHead,
         workspaceRoot: join(this.home, 'workspaces', repo.id),
       });
-      this.db
+      const inserted = this.db
         .prepare('INSERT OR IGNORE INTO bindings VALUES(?,?,?,?,?,?,?)')
         .run(m.id, repo.id, r.cwd, b.path, b.base, b.branch, r.profile);
+      if (inserted.changes) this.store.recordSourceBound(m.id,m.revision,repo.id,b.base);
     }
     if (m.sessionId)
       this.db
@@ -609,8 +648,8 @@ export class LocalRuntime {
         .run(sessionId, matrixId);
     return { matrix: m, workspaces: this.bindings(matrixId), inputScopes: this.repositoryInputs(m.repoIds) };
   }
-  unfinishedWork(sessionId: string) {
-    return this.store.activeMatricesForSession(sessionId).map(m => ({
+  unfinishedWork(sessionId: string, prompt?: number) {
+    return this.store.activeMatricesForSession(sessionId, prompt).map(m => ({
       matrixId: m.id, title: m.title, goal: m.goal, revision: m.revision, stage: m.stage, target: m.target,
       state: m.activity?.state, reason: m.reason, accepted: m.acceptedSources,
     }));
@@ -618,25 +657,6 @@ export class LocalRuntime {
   waitForIntakeAnswer(sessionId: string, prompt: number) {
     this.db.prepare(`INSERT INTO intake_waits VALUES(?,?) ON CONFLICT(session)
       DO UPDATE SET prompt=MAX(prompt,excluded.prompt)`).run(sessionId, prompt);
-  }
-  observeIntakeTool(sessionId: string, prompt: number, cwd: string) {
-    if (this.db.prepare('SELECT 1 FROM intake_turns WHERE session=? AND prompt=? AND observed IS NOT NULL').get(sessionId, prompt)) return;
-    if (!existsSync(cwd)) return;
-    const { repo } = selectRepositorySource(cwd);
-    if (!repo) return;
-    const matches = this.db.prepare('SELECT id AS repo FROM roots WHERE cwd=? UNION SELECT repoId FROM bindings WHERE path=?')
-      .all(repo.root, repo.root);
-    if (!matches.length) {
-      const authority = authorityState(repo.root);
-      if (authority && this.db.prepare('SELECT 1 FROM roots WHERE id=?').get(authority.id)) {
-        this.registeredLocation(repo, authority);
-        matches.push({ repo: authority.id });
-      }
-    }
-    if (matches.length === 1) this.db.prepare(`INSERT INTO intake_turns(session,prompt,repo,observed) VALUES(?,?,?,?)
-      ON CONFLICT(session,prompt) DO UPDATE SET repo=excluded.repo,observed=excluded.observed
-      WHERE intake_turns.observed IS NULL`)
-      .run(sessionId, prompt, matches[0].repo, new Date().toISOString());
   }
   planIntakeOutcomes(sessionId: string, prompt: number, outcomes: string[]) {
     const add = this.db.prepare(`INSERT INTO intake_outcomes(session,prompt,outcome,planned) VALUES(?,?,?,1)
@@ -666,11 +686,11 @@ export class LocalRuntime {
     this.db.prepare('UPDATE intake_turns SET ended=? WHERE session=? AND prompt=? AND ended IS NULL')
       .run(new Date().toISOString(), sessionId, prompt);
   }
-  continuation(sessionId: string, prompt: number, checkIntake = false) {
-    const expected = checkIntake ? this.pendingIntakeOutcomes(sessionId, prompt) : [];
+  continuation(sessionId: string, prompt: number) {
+    const expected = this.pendingIntakeOutcomes(sessionId, prompt);
     const waiting = this.db.prepare('SELECT 1 FROM intake_waits WHERE session=? AND prompt=?').get(sessionId, prompt);
     if (waiting && !expected.length) return null;
-    const pending = (waiting ? [] : this.unfinishedWork(sessionId))
+    const pending = (waiting ? [] : this.unfinishedWork(sessionId, prompt))
       .filter(m => m.state !== 'awaiting_user' && m.state !== 'paused');
     const next = [];
     for (const m of pending) {
@@ -680,19 +700,16 @@ export class LocalRuntime {
       if (this.db.prepare('INSERT OR IGNORE INTO journal VALUES(?,?)').run(key, '{}').changes)
         next.push(m);
     }
-    const observation = checkIntake && this.db.prepare(`SELECT observed,reviewed FROM intake_turns
-      WHERE session=? AND prompt=?`).get(sessionId,prompt);
     const signature = JSON.stringify([sessionId, prompt, expected]);
     const key = 'intake-reminder:' + createHash('sha256').update(signature).digest('hex');
-    const reminder = (expected.length || (observation && observation.observed && !observation.reviewed)) &&
+    const reminder = expected.length &&
       this.db.prepare('INSERT OR IGNORE INTO journal VALUES(?,?)').run(key,'{}').changes;
     if (reminder) this.db.prepare('UPDATE intake_turns SET reminded=? WHERE session=? AND prompt=?')
       .run(new Date().toISOString(),sessionId,prompt);
     const review = reminder ? 'Review the current user message against this conversation’s Matrices before ending. ' +
-      (expected.length ? 'Unresolved independent outcomes: ' + JSON.stringify(expected) + '. ' :
-        'This managed repository had tool activity without a completed intake review on this turn. ') +
+      'Unresolved independent outcomes: ' + JSON.stringify(expected) + '. ' +
       'Register each missing independent outcome, resume an existing Matrix when applicable, or use pararepo_clarify for a needed decision. ' +
-      'When every outcome is accounted for, call pararepo_intake_review explicitly. ' +
+      'When every outcome is accounted for, complete intake review before returning control. ' +
       'Do not create a Matrix for ordinary discussion.' : '';
     const unfinished = next.length ? 'Continue the unfinished Matrix work in this original conversation. Read pararepo_context for each listed ID. ' +
       'Resolve recoverable failures, then submit, receive and finish the original Matrix. Use the research finish operation for a research result. ' +

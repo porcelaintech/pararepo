@@ -1,0 +1,108 @@
+/* Preview-only role overrides. The root attribute also covers dialog portals.
+   Component styles can be inserted after this sheet, so the role declarations
+   take priority while the preview is enabled. Layout and colors come from the app. */
+html[data-typography="standard"] {
+  --preview-ui: "Inter Variable", "Noto Sans SC Variable", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --preview-mono: "Roboto Mono Variable", ui-monospace, "Noto Sans SC Variable", monospace;
+  --preview-page-title: 600 2rem/2.5rem var(--preview-ui);
+  --board-label-font: var(--preview-ui);
+  --board-date-font: var(--preview-ui);
+  --mono: var(--preview-mono);
+  font-family: var(--preview-ui);
+
+  & :where(.board-history, .release-field) {
+    --aui-font: var(--preview-ui) !important;
+  }
+
+  /* Entry names and navigation/actions intentionally share a role style. */
+  & :where(
+    .catalog-workspace button:not(.catalog-trigger), .bdg-dialog button,
+    .shell-settings-link, [data-slot="tree-item-label"], .repo-context-menu [role="menuitem"],
+    .board-work-name, .board-row-label, .board-source-label, .pgn-democ__name, .agent-identity h2,
+    .bdg-list li > strong, .bdg-list li > span:not(.bdg-sub)
+  ) {
+    font: 500 0.8125rem/1.25rem var(--preview-ui) !important;
+    letter-spacing: normal !important;
+  }
+
+  & :where(.board-titlebar h1, .agents-header h1) {
+    font: var(--preview-page-title) !important;
+    letter-spacing: normal !important;
+  }
+
+  & :where(.bdg-title-row h2, .agent-confirm h2, .catalog-actions [data-slot="card-title"]) {
+    font: 600 1.125rem/1.625rem var(--preview-ui) !important;
+    letter-spacing: normal !important;
+  }
+
+  & :where(
+    .board-panel-heading h2, .board-panel-heading .board-heading-toggle,
+    .catalog-heading h2, .board-empty h2, .pgn-democ__title
+  ) {
+    font: 600 1rem/1.5rem var(--preview-ui) !important;
+    letter-spacing: normal !important;
+    text-transform: none !important;
+  }
+
+  & :where(
+    .global-lane h2, .global-lane .board-heading-toggle, .board-list-group h3,
+    .bdg-section h3, .reception-detail h3
+  ) {
+    font: 600 0.875rem/1.25rem var(--preview-ui) !important;
+    letter-spacing: normal !important;
+  }
+
+  & :where(
+    .board-quiet, .board-connection, .board-empty p, .bdg-body, .bdg-fact dd,
+    .bdg-fact dd .bdg-link, .agent-confirm p, .agent-issue, .agents-notice,
+    .bdg-dialog input, .bdg-dialog select, .ui-pgnc__select select,
+    .catalog-actions input:not([type="checkbox"]), .catalog-option,
+    .catalog-select, .catalog-menu [role="option"], .catalog-actions [data-slot="card-content"] > p
+  ) {
+    font: 400 0.875rem/1.375rem var(--preview-ui) !important;
+    letter-spacing: normal !important;
+  }
+
+  & :where(
+    .board-rail-head, .bdg-fact dt, .bdg-dialog label, .catalog-field,
+    .catalog-actions legend, .ui-pgnc__size-label, .reception-origin,
+    .reception-path > span:not(.reception-arrow)
+  ) {
+    font: 500 0.75rem/1.125rem var(--preview-ui) !important;
+    letter-spacing: normal !important;
+  }
+
+  & :where(
+    .board-work-name small, .board-row-label small, .board-using, .board-source-label time,
+    .board-outcome, .board-release-flow p, .pgn-democ__count, .pgn-democ__id,
+    .pgn-democ__agent, .pgn-democ__time, .ui-pgnc__range, .ui-pgnc__gap,
+    .bdg-sub, .bdg-assessment, .agent-status, .agent-identity small, time.board-quiet,
+    .reception-evidence li, .reception-pending li
+  ) {
+    font: 400 0.75rem/1.125rem var(--preview-ui) !important;
+    letter-spacing: normal !important;
+  }
+
+  & :where(
+    .board-page code, .bdg-dialog code, .catalog-actions .catalog-path,
+    .catalog-actions dialog[data-mode="repo"] .catalog-option span
+  ) {
+    font: 400 0.75rem/1.125rem var(--preview-mono) !important;
+    letter-spacing: normal !important;
+  }
+
+  & .product-signature {
+    font: 700 1.125rem/1.3125rem var(--preview-ui) !important;
+    letter-spacing: -0.055em !important;
+  }
+
+  & :where(time, .pgn-democ__id, .pgn-democ__count, .pgn-democ__time, .ui-pgnc__range, .ui-pgnc__num) {
+    font-variant-numeric: tabular-nums !important;
+  }
+}
+
+@media (max-width: 800px) {
+  html[data-typography="standard"] {
+    --preview-page-title: 600 1.75rem/2.25rem var(--preview-ui);
+  }
+}

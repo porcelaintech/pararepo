@@ -7,6 +7,7 @@ import { pairPeer, allowPeerSources } from './peer.ts';
 import { materializeSharedResult } from './remote-ops.ts';
 import { localProjectControls } from './project-controls.ts';
 import { LocalRuntime } from './local.ts';
+import { DashboardRepositoryDetails } from './dashboard-repository-details.ts';
 import { repositoryLineage } from './repository-lineage.ts';
 import { makeApplication } from './app.ts';
 import { runMcpStdio, createHttpClient } from './transport.ts';
@@ -63,8 +64,10 @@ function argsObject(arg: string | undefined): Record<string, unknown> {
   if (!a || Array.isArray(a) || typeof a !== 'object') throw new Error('Expected a JSON object.');
   return a;
 }
-async function dashboardOverview(rt: LocalRuntime, peer: ReturnType<typeof makeApplication>['peer']) {
-  const local = rt.overview({discoverLabels:false});
+async function dashboardOverview(rt: LocalRuntime, peer: ReturnType<typeof makeApplication>['peer'], details?: DashboardRepositoryDetails) {
+  const snapshot = rt.overview({discoverLabels:false, includeRepositoryDetails:!details});
+  const local = !details ? snapshot : {...snapshot, repos: snapshot.repos.map(repo => repo.trustedHead
+    ? {...repo, ...details.get(repo.id, repo.trustedHead)} : repo)};
   const paired = peer.isPaired();
   const remote = paired ? (await peer.remoteOverview()) as (typeof local & { offline?: boolean }) | null : null;
   if (!remote) return { ...local, repos: rt.catalog.withRepoNames(local.repos), ...(paired && { offline: true }) };
@@ -116,9 +119,10 @@ export async function main(argv: string[]) {
       if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid server port.');
       const cert = process.env.PARAREPO_TLS_CERT_FILE,
         key = process.env.PARAREPO_TLS_KEY_FILE;
+      const details = new DashboardRepositoryDetails(rt);
       const server = await startServer({
         ...app,
-        localProjects: localProjectControls(rt,async()=>new Set((await dashboardOverview(rt,app.peer)).repos.map(r=>r.id))),
+        localProjects: localProjectControls(rt,async()=>new Set((await dashboardOverview(rt,app.peer,details)).repos.map(r=>r.id))),
         localAgents: {
           list: () => mgr.list(),
           connect: async (h) => {
@@ -126,6 +130,7 @@ export async function main(argv: string[]) {
             return mgr.connect(h);
           },
           disconnect: (h) => mgr.disconnect(h),
+          allowCodexAlways: () => mgr.allowCodexAlways(),
         },
         assetsDir: resolve(dirname(here), '../ui/dist'),
         host: flag(args, 'host', '127.0.0.1'),
@@ -133,13 +138,13 @@ export async function main(argv: string[]) {
         readToken: process.env.PARAREPO_READ_TOKEN,
         writeToken: process.env.PARAREPO_WRITE_TOKEN,
         tls: cert && key ? { cert: readFileSync(cert), key: readFileSync(key) } : undefined,
-        overview: () => dashboardOverview(rt, app.peer),
+        overview: () => dashboardOverview(rt, app.peer, details),
         repositoryLineage: async page => {
           const root = rt.db.prepare('SELECT shared FROM roots WHERE id=?').get(page.repoId);
           if (root && !root.shared) return repositoryLineage(rt, page);
           return app.peer.remoteLineage(page);
         },
-        overviewVersion: () => app.peer.isPaired() ? undefined : rt.overviewVersion(),
+        overviewVersion: () => app.peer.isPaired() ? undefined : rt.overviewVersion() + '/' + details.version,
       });
       const stopReception = startAutoReception(rt);
       print({ url: server.url, pid: process.pid, version });
@@ -147,6 +152,7 @@ export async function main(argv: string[]) {
         const quit = () => {
           process.off('SIGINT', quit);
           process.off('SIGTERM', quit);
+          details.close();
           Promise.allSettled([server.close(), stopReception()]).then(() => done());
         };
         process.once('SIGINT', quit);
@@ -199,15 +205,10 @@ export async function main(argv: string[]) {
     if (cmd === 'hook') {
       const h = isHostName(args[0]) ? args[0] : externalHostId(hookEvent.issuer ?? args[0]);
       const raw = hookEvent;
-      const observeIntake = (turn: NonNullable<ReturnType<SessionDiscovery['currentPrompt']>>) => {
-        try { rt.observeIntakeTool(turn.key, turn.promptSequence, turn.cwd); }
-        catch { /* Intake observation must not prevent activity refresh. */ }
-      };
       const r = await runHostHook(h, raw, {
         observeTurnTool: async (c, turnId) => {
           const turn = sessions.currentPrompt(c.host, c.sessionId);
           if (!turn?.eligibleForNew || turn.promptEnded || turn.promptTurnId !== turnId) return;
-          observeIntake({ ...turn, cwd: c.cwd });
           rt.observeTaskTool(turn.key, turn.promptSequence, c.cwd);
         },
         register: async (c, metadata) => {
@@ -221,8 +222,6 @@ export async function main(argv: string[]) {
           if (metadata.event === 'UserPromptSubmit' && result.isCurrentPrompt)
             rt.store.endPreviousTurnActivity(result.key, result.promptSequence);
           if (metadata.event === 'PostToolUse' && result.eligibleForNew) {
-            if (result.promptSequence && !result.promptEnded && metadata.turnId && metadata.turnId === result.promptTurnId)
-              observeIntake(result);
             const editGuidance = result.promptSequence && !result.promptEnded && (!metadata.turnId || metadata.turnId === result.promptTurnId)
               ? rt.observeTaskEdit(result.key, result.promptSequence, metadata.targetPaths) : undefined;
             for (const path of metadata.targetPaths) rt.sight(path);
@@ -234,7 +233,7 @@ export async function main(argv: string[]) {
         continueBeforeStop: async (c, turnId) => {
           const turn = sessions.currentPrompt(c.host, c.sessionId);
           if (!turn?.promptSequence || turn.promptEnded || (turnId && turn.promptTurnId !== turnId)) return null;
-          return rt.continuation(turn.key, turn.promptSequence, !!turnId && turnId === turn.promptTurnId);
+          return rt.continuation(turn.key, turn.promptSequence);
         },
         lookup: async (c) => [
           ...rt.lookup(c.host + ':' + c.sessionId),

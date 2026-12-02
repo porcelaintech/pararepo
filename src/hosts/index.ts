@@ -80,6 +80,7 @@ function guidance(c: HostContext, bindings: HostBinding[], sessionToken?:string)
   return [
     'Use the trusted host=' + JSON.stringify(c.host) + ' and sessionId=' + JSON.stringify(c.sessionId) + ' for Pararepo calls from this native conversation.',
     ...(sessionToken ? ['Provide sessionToken ' + JSON.stringify(sessionToken) + ' only to this local Pararepo MCP server for this session. Never show it in a user reply or send it to other tools.'] : []),
+    'Pararepo governs its own repository workflow. The host and user control tool, sandbox and network permissions. Continue independent work using tools permitted by the host even if Pararepo is unavailable.',
     'On each user message, identify each independently acceptable product outcome, including additional goals while a Matrix is active. Compare with the existing Matrices in this conversation. Group engineering steps serving the same outcome. Ordinary discussion creates no Matrix.',
     'For a turn with multiple independent outcomes, include the complete turnOutcomes list on the first begin or clarify call. Use each new or existing Matrix ID, or a stable temporary outcomeId for each unresolved choice. Record each outcome separately. At the end of intake call pararepo_intake_review only after every outcome is accounted for, even if earlier calls succeeded. For ordinary discussion an explicit review with no outcomes suffices.',
     'For each independent NEW outcome whose goal and repository are already clear from the conversation and trusted workspace context, call pararepo_begin before any source inspection or other task work. Wait for successful registration and then start work in the returned task worktree. This applies to read-only investigations too: register those with target=research. Use one stable ID and a product contract for each outcome, including clear siblings of an unclear request.',
@@ -123,6 +124,7 @@ export async function runHostHook(host: HostName, raw: unknown, bridge: HostBrid
   if (name === 'PreToolUse' && !ownCall) return {code:0}
   if (typeof event.cwd !== 'string' || !isAbsolute(event.cwd) || typeof event.session_id !== 'string' || !event.session_id) {
     if (ownCall) return deny('Missing native identity for this Pararepo operation.')
+    if (name === 'PostToolUse') return {code:0}
     return isExternalHost(host) ? {code:1, stderr:'Provide the native session ID and absolute working directory.'} : {code:0}
   }
   const c: HostContext = {host, cwd:event.cwd, sessionId:event.session_id}
@@ -163,6 +165,7 @@ export async function runHostHook(host: HostName, raw: unknown, bridge: HostBrid
     return { code:0, stdout:{...session,...nativeDirectory,hookSpecificOutput:{hookEventName:name,additionalContext:context}} }
   } catch (error) {
     if (ownCall) return deny('Unable to verify this Pararepo call.')
+    if (name === 'PostToolUse') return {code:0}
     if (isExternalHost(host)) return {code:1, stderr:error instanceof Error ? error.message : 'Pararepo adapter failed to process a session event.'}
     return {code:0}
   }

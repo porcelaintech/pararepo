@@ -59,14 +59,15 @@ try {
       }
     })
     assert.deepEqual(actual,{
-      size:[320,height],title:[16,16],titleFont:['16px','500'],
-      label:[16,71],labelFont:['14px','500'],select:[16,88,288,37],border:'0px',
+      size:[320,height],title:[16,16],titleFont:['18px','600'],
+      label:[16,75],labelFont:['12px','500'],select:[16,93,288,37],border:'0px',
       footer:[[16,footerTop,140,32],[164,footerTop,140,32]],
     },mode+' ReUI card geometry')
     return {mode,...actual}
   }
-  const frames = [await frame('create',396,348)]
-  assert.equal(await dialog.evaluate(el => getComputedStyle(el,'::backdrop').backdropFilter),'blur(4px)')
+  const frames = [await frame('create',404,356)]
+  assert.equal(await dialog.locator('[data-slot="card"]').evaluate(el => getComputedStyle(el).backgroundColor),'rgb(243, 241, 236)')
+  assert.equal(await page.locator('.app-header').evaluate(el => getComputedStyle(el).backgroundColor),'rgb(217, 215, 210)')
   assert.equal(await confirm.isDisabled(),true)
   await dialog.getByRole('textbox',{name:'Project 名称'}).fill('示例项目')
   assert.equal(await confirm.isEnabled(),true)
@@ -76,9 +77,9 @@ try {
   await menu.getByRole('option').last().waitFor()
   assert.deepEqual(await menu.getByRole('option').allTextContents(),['新建 Project','将 Repo 加入 Project','新建或接入 Repo'])
   const menuBox = await menu.boundingBox(), dialogBox = await dialog.boundingBox()
-  assert.deepEqual([menuBox.x-dialogBox.x,menuBox.y-dialogBox.y,menuBox.width,menuBox.height].map(Math.round),[16,137,288,86])
+  assert.deepEqual([menuBox.x-dialogBox.x,menuBox.y-dialogBox.y,menuBox.width,menuBox.height].map(Math.round),[16,142,288,104])
   await menu.getByRole('option',{name:'将 Repo 加入 Project'}).click()
-  frames.push(await frame('add',390,342))
+  frames.push(await frame('add',398,350))
   await dialog.getByRole('combobox',{name:/归入 Project/}).click()
   await menu.getByRole('option',{name:'开发工具'}).click()
   assert.equal(await dialog.getByRole('checkbox',{name:'文档站'}).isDisabled(),true)
@@ -93,7 +94,7 @@ try {
   await page.keyboard.press('Enter')
   await menu.waitFor({state:'hidden'})
   await dialog.locator('[role=combobox]').first().getByText('新建或接入 Repo',{exact:true}).waitFor()
-  frames.push(await frame('repo',340,292))
+  frames.push(await frame('repo',346,298))
   assert.equal(await confirm.isDisabled(),true)
   await dialog.getByRole('button',{name:'选择目录'}).click()
   await dialog.getByRole('button',{name:'选择首版文件'}).click()

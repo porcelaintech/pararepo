@@ -1,8 +1,14 @@
+import { Check, Circle, Clock3, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { allowedActions, changeConnection, discoverConnections, isLoopbackHostname } from './agent-connections'
 import type { AgentHost, Connections, ConnectionAction, HostId, HostStatus } from './agent-connections'
 import { Spinner } from './vendor/shadcn/spinner'
 import './settings.css'
+
+const statusIcons = {available: Circle, not_installed: Circle, awaiting_host: Clock3, partial: TriangleAlert, connected: Check, conflict: TriangleAlert}
+const changingLabel: Record<ConnectionAction, string> = {
+  connect: '正在连接', disconnect: '正在断开', 'allow-always': '正在保存授权',
+}
 
 const local = () => isLoopbackHostname(window.location.hostname)
 const status: Record<HostStatus, string> = {
@@ -37,8 +43,16 @@ export function LocalSettingsLink() {
 }
 
 type Confirmation = { host: AgentHost; action: ConnectionAction; trigger: HTMLButtonElement }
+type ActionFeedback = { role: 'alert' | 'status'; message: string }
 function actionLabel(host: AgentHost, action: ConnectionAction) {
-  return action === 'disconnect' ? '断开连接' : host.status === 'partial' ? '补全连接' : '连接'
+  if (action === 'allow-always') return '始终允许'
+  return action === 'disconnect' ? '断开' : host.status === 'partial' ? '补全连接' : '连接'
+}
+function actionName(host: AgentHost, action: ConnectionAction) {
+  if (action === 'allow-always') return '始终允许 Codex 使用 Pararepo 工具'
+  if (action === 'disconnect') return '断开连接 ' + host.name
+  if (host.status === 'partial') return '补全连接 ' + host.name
+  return actionLabel(host, action) + ' ' + host.name
 }
 
 function ConfirmConnection({ request, close, confirm }: {
@@ -53,13 +67,14 @@ function ConfirmConnection({ request, close, confirm }: {
     cancel.current?.focus()
     return () => { dialog.close(); request.trigger.focus() }
   }, [request])
-  const isConnect = request.action === 'connect'
   return <dialog ref={ref} data-action={request.action} role="alertdialog" className="agent-confirm" aria-labelledby={title} aria-describedby={description}
     onCancel={event => { event.preventDefault(); close() }}>
-    <h2 id={title}>{actionLabel(request.host, request.action)} {request.host.name}？</h2>
+    <h2 id={title}>{actionName(request.host, request.action)}？</h2>
     <p id={description}>
       {request.host.id === 'deepseek' && '请先打开一次 DeepSeek Harness，再完全退出。'}
-      {isConnect ? '为当前用户添加仓库工具和会话配置。' : '移除此 Agent 的 Pararepo 配置，保留仓库与历史记录。'}
+      {request.action === 'connect' && '为当前用户添加仓库工具和会话配置。'}
+      {request.action === 'disconnect' && '移除此 Agent 的 Pararepo 配置，保留仓库与历史记录。'}
+      {request.action === 'allow-always' && '授权会保存在当前用户的 Codex 设置中，适用于各个对话。本机 Pararepo 工具（包括写入操作）将默认免于重复确认。单个工具已有的审批设置优先。其他服务使用各自的设置。'}
     </p>
     <div className="agent-confirm-actions">
       <button type="button" className="agent-action" ref={cancel} onClick={close}>取消</button>
@@ -74,7 +89,7 @@ export function AgentSettings() {
   const [checking, setChecking] = useState(false)
   const [pending, setPending] = useState<Confirmation | null>(null)
   const [busy, setBusy] = useState<{ id: HostId; action: ConnectionAction } | null>(null)
-  const [feedback, setFeedback] = useState<Partial<Record<HostId, string>>>({})
+  const [feedback, setFeedback] = useState<Partial<Record<HostId, ActionFeedback>>>({})
   const writing = useRef(false)
   const mounted = useRef(false)
   const lastRead = useRef(0)
@@ -119,15 +134,21 @@ export function AgentSettings() {
     try {
       await changeConnection(host.id, action, data.csrfToken)
     } catch (e) {
-      failure = e instanceof Error && e.name === 'Error' ? e.message : '操作结果待核实，请重新检测。'
+      failure = e instanceof Error && e.name === 'Error' ? e.message : action === 'allow-always'
+        ? 'Codex 未确认这次授权。可以再次选择“始终允许”。' : '操作结果待核实，请重新检测。'
     }
-    const next = await refresh()
-    if (mounted.current) {
+    if (action !== 'allow-always') {
+      const next = await refresh()
       const item = next?.hosts.find(h => h.id === host.id)
       if (!failure && (!item || (action === 'connect' ? !item.configured : item.configured || item.status === 'partial'))) {
         failure = '配置变更尚未确认，请重新检测。'
       }
-      if (failure) setFeedback(previous => ({ ...previous, [host.id]: failure }))
+    }
+    if (mounted.current) {
+      if (failure) setFeedback(previous => ({ ...previous, [host.id]: {role: 'alert', message: failure} }))
+      else if (action === 'allow-always') setFeedback(previous => ({
+        ...previous, [host.id]: {role: 'status', message: 'Codex 已确认保存 Pararepo 的“始终允许”设置。'},
+      }))
       setBusy(null)
     }
     writing.current = false
@@ -148,28 +169,30 @@ export function AgentSettings() {
       {data && (data.hosts.length ? <ul className="agent-list" aria-label="Agent 列表">
         {data.hosts.map(host => {
           const changing = busy?.id === host.id
-          const error = feedback[host.id]
-          const note = error || (host.status === 'conflict' ? host.detail : undefined)
-          const hint = !error && host.status === 'awaiting_host' ? '在新会话中启用或信任连接。' : undefined
-          const label = changing ? (busy.action === 'connect' ? '正在连接' : '正在断开') : status[host.status]
+          const result = feedback[host.id]
+          const note = host.status === 'conflict' ? host.detail : undefined
+          const hint = result?.role !== 'alert' && host.status === 'awaiting_host' ? '在新会话中启用或信任连接。' : undefined
+          const label = changing ? changingLabel[busy.action] : status[host.status]
+          const StatusIcon = statusIcons[host.status]
           return <li className="agent-row" key={host.id} aria-label={host.name}>
             <div className="agent-mark"><Glyph icon={host.id} size={22} /></div>
             <div className="agent-identity" title={[host.name, label, hint, note].filter(Boolean).join(' · ')}>
               <h2>{host.name}</h2>
-              <span className={'agent-status' + (host.status === 'connected' ? ' is-verified' : '')} role="status">
-                {changing ? <Spinner aria-hidden="true" className="size-3"/> : <span aria-hidden="true"/>}{label}
+              <span className="agent-status" data-status={host.status} role="status">
+                {changing ? <Spinner aria-hidden="true" className="size-3"/> : <StatusIcon size={12} aria-hidden="true"/>}{label}
               </span>
               {hint && <small>{hint}</small>}
-              {note && <p className="agent-issue" role={error ? 'alert' : undefined}>{note}</p>}
+              {note && <p className="agent-issue">{note}</p>}
             </div>
             <div className="agent-controls">{allowedActions(host).map(action =>
               <button type="button" key={action}
-                className={'agent-action' + (action === 'connect' ? ' agent-action-primary' : '')}
-                aria-label={actionLabel(host, action) + ' ' + host.name}
+                className="agent-action"
+                aria-label={actionName(host, action)}
                 disabled={!!busy || checking || readFailed}
                 onClick={event => setPending({ host, action, trigger:event.currentTarget })}>
-                {action === 'disconnect' ? '断开' : actionLabel(host, action)}
+                {actionLabel(host, action)}
               </button>)}</div>
+            {result && <p className="agent-issue col-span-full" role={result.role}>{result.message}</p>}
           </li>
         })}
       </ul> : <p className="agents-notice">未发现 Agent。</p>)}

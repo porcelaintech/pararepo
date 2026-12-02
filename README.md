@@ -12,18 +12,20 @@ Pararepo 帮助原生 Agent 在独立工作副本中开发、验证并有序接�
 
 按界面语言任选一个独立安装包。两个版本都安装为 **Pararepo.app**。切换语言时，把新下载的应用替换到原安装位置，继续使用已有的项目和设置。
 
-- [下载中文版 DMG](https://github.com/porcelaintech/pararepo-releases/releases/download/v0.2.0/Pararepo-0.2.0-macOS-arm64-zh.dmg)
-- [Download the English DMG](https://github.com/porcelaintech/pararepo-releases/releases/download/v0.2.0/Pararepo-0.2.0-macOS-arm64-en.dmg)
+- [下载中文版 DMG](https://github.com/porcelaintech/pararepo-releases/releases/download/v0.2.2/Pararepo-0.2.2-macOS-arm64-zh.dmg)
+- [Download the English DMG](https://github.com/porcelaintech/pararepo-releases/releases/download/v0.2.2/Pararepo-0.2.2-macOS-arm64-en.dmg)
 
-[查看 GitHub 最新发行版与校验文件](https://github.com/porcelaintech/pararepo-releases/releases/latest)
+[查看 GitHub 最新发行版](https://github.com/porcelaintech/pararepo-releases/releases/latest)
 
 Apple Silicon 版内含 Node.js、npm 和界面资源。原生窗口的部署目标与内置运行时相同，本轮在 macOS 26.6.2 验证。项目管理需要本机已有 Git。当前安装包供本机测试，尚未完成 Apple Developer ID 签名与公证。
 
-1. 打开 `Pararepo-0.2.0-macOS-arm64-zh.dmg`，把 **Pararepo.app** 拖到磁盘映像里的 **Applications**。如果旧版已经装在个人的「应用程序」文件夹（`~/Applications`），请将新版拖入同一个文件夹并选择「替换」，已有 Agent 的连接路径会继续有效。
+1. 打开 `Pararepo-0.2.2-macOS-arm64-zh.dmg`，把 **Pararepo.app** 拖到磁盘映像里的 **Applications**。如果旧版已经装在个人的「应用程序」文件夹（`~/Applications`），请将新版拖入同一个文件夹并选择「替换」，已有 Agent 的连接路径会继续有效。
 2. 从访达的「应用程序」打开 **Pararepo.app**。如果 macOS 提示无法验证，请参阅磁盘映像里的 **00 安装指南 - Pararepo.pdf**。
 3. 在「本机连接设置」选择要连接的 Agent。按宿主提示完成信任或重新打开会话。页面会区分已保存配置和已验证连通。
 
 本机任务通过已核验身份的原生会话登记。连接设置页独立查询 Pararepo 自己的注册项，并用实际调用记录确认连通状态。
+
+要让同一用户的 Codex 聊天共用 Pararepo 授权，可在「本机连接设置」的 Codex 行选择「始终允许」。这个选择覆盖该连接的读取和写入工具，单独设置过的工具规则优先。Codex 自身弹窗里的 Always Allow 只保存当前工具的选择。要恢复 Codex 默认行为，可在用户配置文件 `~/.codex/config.toml` 的 `[mcp_servers.pararepo]` 下移除 `default_tools_approval_mode`，再重新加载 MCP 配置。使用自定义 `CODEX_HOME` 时，配置文件位于该目录。[Codex MCP 设置](https://developers.openai.com/codex/mcp/)
 
 如果 Codex 的项目目录用于存放资料，开发工作树位于别处，Pararepo 可以读取项目目录里已有的 `CANONICAL_REPO.json`。版本 1 使用 `canonical_entry` 指向项目目录下的工作树入口，允许符号链接。只有实际 Git 公共目录和当前分支分别匹配 `git_common_dir` 和 `branch_observed` 时，Pararepo 才会向原对话提供可用于登记的路径和分支。登记仍以任务选择的来源为准。
 
@@ -51,15 +53,9 @@ Apple Silicon 版内含 Node.js、npm 和界面资源。原生窗口的部署目
 
 打包版命令行入口位于应用包内的 `Contents/Resources/app/bin/pararepo`。核心账本及工作区默认位于 `~/.pararepo`，可通过 `PARAREPO_HOME` 指定独立位置。启动器日志在 `~/Library/Application Support/Pararepo/launcher/dashboard.log`。
 
-从同一发行版下载所选 DMG 对应的 `.sha256` 文件，和 DMG 放在同一目录。中文版使用以下命令校验。英文版将文件名中的 `-zh` 换成 `-en`。构建生成的 `.manifest.json` 还记录了应用内各文件的摘要。
-
-```sh
-shasum -a 256 -c Pararepo-0.2.0-macOS-arm64-zh.dmg.sha256
-```
-
 ## 接入其他本机 Agent
 
-Pararepo 使用同一套本机会话和 MCP 工具治理仓库。连接设置可管理 Codex、Claude Code 和 DeepSeek Harness 的安装。能提供原生会话事件及本地 stdio MCP 的其他 Agent，可以接入同一工作流。
+Pararepo 使用同一套本机会话和 MCP 工具治理仓库。连接设置可管理 Codex、Claude Code 和 DeepSeek Harness 的安装。能提供原生会话事件及本地 stdio MCP 的其他 Agent，可以接入同一工作流。Shell、网络、GitHub CLI 与其他 MCP 工具的权限由宿主和用户决定。Pararepo 的登记、核验与交付规则适用于通过 Pararepo 管理的仓库任务。
 
 - **Pi** 使用仓库中的 `src/hosts/pi/extension.mjs`。设置 `PARAREPO_BIN` 为 Pararepo 的绝对可执行路径，启动 Pi 时用 `-e /absolute/path/to/extension.mjs` 加载扩展。Pi 需要提供 `registerMcpServer` 和 `agent_before_settle` 事件。
 - **其他 Agent** 运行 `pararepo adapter NAME` 取得本机事件入口和 MCP 配置。适配器在实际会话中发送 `SessionStart`、`UserPromptSubmit`、`Stop`，为事件提供宿主的会话 ID、轮次 ID 和绝对工作目录。编辑完成后也可发送 `PostToolUse`。把返回的 `additionalContext` 加入对应会话。将 `pararepo_session` 私下绑定到 Pararepo MCP 连接，或只在给 Pararepo 的调用中附带，避免把凭据放入模型上下文和其他工具。
@@ -78,7 +74,7 @@ Pararepo 使用同一套本机会话和 MCP 工具治理仓库。连接设置可
 
 `issuer` 是集成的稳定标识，产品更名时沿用。重连沿用会话 ID，新用户轮次更换轮次 ID。也可以使用元数据中的 `issuer`、`sessionId` 和 `turnId`。使用自有命名空间的客户端也可成对传递 `org.example.agent/thread_id` 和 `org.example.agent/turn_id`，无需登记厂商名。使用无前缀字段且未提供 issuer 的客户端使用 MCP 初始化的 `clientInfo.name` 作为命名空间，此时该值需跨更新稳定。Work 已有的 OpenAI 会话和轮次字段继续使用原有的账本标识。签发过的原生会话凭据继续关联原需求。
 
-MCP 服务在初始化时提供登记指引。收到明确的新需求时，Agent 调用 `pararepo_begin`；继续已有需求时调用 `pararepo_context`。通过元数据绑定的轮次在交付或等待用户前调用 `pararepo_work_end_turn`。服务需能收到调用并访问项目账本。仅带工具请求 ID 的调用无法确定原用户轮次。
+MCP 服务在初始化时提供登记指引。收到明确的新需求时，Agent 调用 `pararepo_begin`；继续已有需求时调用 `pararepo_context`。通过元数据绑定的轮次在最后一次交付、提问或暂停调用中传入 `closeTurn: true`。如果通过提问工具在同一轮收集回复，先保持轮次开启。收尾调用会核对本轮需求并返回收尾状态和待办事项。仅当本轮没有这类调用时，才单独核对需求并调用 `pararepo_work_end_turn`。服务需能收到调用并访问项目账本。仅带工具请求 ID 的调用无法确定原用户轮次。
 
 ## 从另一台机器共同开发
 
@@ -110,6 +106,8 @@ node src/cli.ts serve
 `serve` 启动后会输出本机看板地址。源仓中的 `bin/pararepo` 使用 PATH 中的 Node；macOS 包中的同名入口使用内置 Node。
 
 ## 在 Apple Silicon Mac 重新打包
+
+面向用户签名、公证和发布应用内更新时，参见 [macOS 更新发布流程](packaging/UPDATES.md)。
 
 打包需要 Xcode 命令行工具，以及包含 `bin/node`、npm 和原始许可文件的 macOS arm64 Node.js 发行目录。指定语言时，请先提交源码改动，确保工作树干净，并准备好界面锁文件所需的 npm 离线缓存。制包脚本从固定提交读取源码并重新构建对应语言的界面。
 

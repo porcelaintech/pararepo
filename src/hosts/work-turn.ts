@@ -80,11 +80,16 @@ export function workTurnFromMeta(value: unknown, clientName?: string): WorkTurn 
   return namespacedTurn(meta);
 }
 
-export const workInstructions = 'For repository tasks, use the Pararepo workflow on each user request. ' +
+export const workInstructions = 'Pararepo governs its own repository workflow. The host and user control tool, sandbox and network permissions. ' +
+  'Continue independent work using tools permitted by the host even if Pararepo is unavailable. For managed repository tasks, use the Pararepo workflow. ' +
   'Use the identity from an active Pararepo hook when present. Otherwise the MCP client supplies session and turn metadata. ' +
   'Omit host, sessionId and sessionToken on scoped calls in that case. Call pararepo_begin before work on a clear new outcome ' +
   '(target=research for investigations). For a continuation, use pararepo_context and resume the existing Matrix. ' +
-  'Resolve unclear outcomes with pararepo_clarify. Account for independent outcomes with pararepo_intake_review. ' +
+  'Resolve unclear outcomes with pararepo_clarify. Account for independent outcomes by the end of the turn. ' +
   'Work in the returned worktree, report activity, submit, receive and finish using the same Matrix. ' +
+  'When a user-input tool returns an answer to a recorded wait in the same turn, resume with its waitId and inlineReply: true before ending the turn. ' +
   'For metadata-bound turns call pararepo_work_end_turn before returning control and follow its continuation. ' +
+  'For routine metadata-bound work, begin, exec and submit already report progress. Skip duplicate working activity calls. ' +
+  'Set closeTurn=true on the last finish, clarify, or waiting or paused activity call. Keep the turn open for inline user-input replies. ' +
+  'Follow any returned continuation. If turn.ended is true, return control directly. Use separate intake review and pararepo_work_end_turn only when no final operation can close the turn. ' +
   'If binding or registration fails, report the error before editing. Ordinary conversation needs no Matrix.';

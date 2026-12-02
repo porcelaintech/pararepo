@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { git } from '../src/git.ts';
+import { LocalRuntime } from '../src/local.ts';
+import { repositoryLineage } from '../src/repository-lineage.ts';
+import { repositoryLineageLabels } from '../src/lineage-labels.ts';
+
+test('repository display labels read only a bounded committed regular file and preserve historic facts', t => {
+  const dir=mkdtempSync(join(tmpdir(),'pararepo-display-labels-')), repo=join(dir,'repo');
+  mkdirSync(repo);
+  git(repo,['init','-b','main']);
+  git(repo,['config','user.name','test']); git(repo,['config','user.email','test@example.invalid']);
+  const rt=new LocalRuntime(join(dir,'state'));
+  t.after(()=>{rt.close();rmSync(dir,{recursive:true,force:true});});
+  rt.store.registerRepo({id:'web',authority:'web',name:'Web',trustedHead:'historic-base'});
+  rt.db.prepare('INSERT INTO roots VALUES(?,?,?,?,NULL)').run('web',repo,'main','profile');
+  rt.store.createMatrix({id:'cards',title:'Complete original card requirement',repoIds:['web']});
+  rt.store.createMatrix({id:'new-cards',title:'Explicit names',repoIds:['web'],display:{name:'Registered',module:'Recorded'}});
+  mkdirSync(join(repo,'.pararepo'));
+  const file='.pararepo/lineage-labels.json';
+  const labels={module:'Workbench',name:'Detail card',compactName:'Card',color:'mint'};
+  const commit=()=>{git(repo,['add',file]);git(repo,['commit','-qm','presentation']);};
+  writeFileSync(join(repo,file),JSON.stringify({tasks:{cards:labels,'new-cards':labels}}));
+  const active=()=>repositoryLineage(rt,{repoId:'web',limit:20})!.active;
+  assert.equal(active().find(t=>t.matrixId==='cards')!.displayName,undefined);
+  commit();
+  let task=active().find(t=>t.matrixId==='cards')!;
+  assert.deepEqual([task.title,task.module,task.displayName,task.compactName,task.colorIndex],['Complete original card requirement','Workbench','Detail card','Card',0]);
+  task=active().find(t=>t.matrixId==='new-cards')!;
+  assert.deepEqual([task.module,task.displayName,task.compactName,task.colorIndex],['Recorded','Registered',undefined,0]);
+  rt.store.enqueue({id:'first',matrixId:'cards',revision:1,repoId:'web',base:'historic-base',candidate:'candidate',evidenceId:'fork'});
+  const claim=rt.store.claimNext({owner:'tests',key:'first'})!;
+  rt.store.recordBatchAcceptance({...claim,oldHead:'historic-base',newHead:'accepted',receipts:[
+    {requestId:'first',candidate:'candidate',acceptedHead:'accepted',evidenceId:'proof'}]});
+  const history=()=>repositoryLineage(rt,{repoId:'web',limit:1})!.batches[0];
+  const before=history();
+  assert.deepEqual([before.members[0].displayName,before.members[0].compactName,before.members[0].colorIndex],['Detail card','Card',0]);
+  writeFileSync(join(repo,file),'broken json');
+  assert.equal(repositoryLineageLabels(repo).get('cards')!.name,'Detail card');
+  commit();
+  assert.equal(repositoryLineageLabels(repo).size,0);
+  const after=history();
+  assert.equal(after.members[0].displayName,undefined);
+  assert.deepEqual([after.at,after.head,after.members[0].title,after.members[0].candidateOid,after.members[0].integrationEvidenceId],
+    [before.at,'accepted','Complete original card requirement','candidate','proof']);
+  writeFileSync(join(repo,file),' '.repeat(65537));
+  commit();
+  assert.equal(repositoryLineageLabels(repo).size,0);
+  rmSync(join(repo,file));symlinkSync('/missing-labels',join(repo,file));commit();
+  assert.equal(repositoryLineageLabels(repo).size,0);
+});

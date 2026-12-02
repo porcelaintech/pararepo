@@ -1,0 +1,51 @@
+/* Color states for shared controls, independent of the component's size. */
+[data-slot="button"] { color:var(--ink); }
+[data-slot="button"] svg { color:var(--muted); }
+[data-slot="button"][data-variant="outline"], [data-slot="native-select"] {
+  color:var(--ink); background:var(--surface); border-color:var(--control-edge);
+}
+[data-slot="button"][data-variant="secondary"] { background:var(--soft); }
+[data-slot="button"][data-variant="default"],
+[data-slot="button"][data-variant="default"] svg {
+  color:var(--paper-50);
+}
+[data-slot="button"][data-variant="default"] {
+  background:var(--ink); border-color:var(--ink);
+}
+[data-slot="button"][data-variant="link"] { text-decoration:underline; }
+[data-slot="button"][data-variant="destructive"] { color:var(--heading-ink); }
+@media (hover:hover) {
+  [data-slot="button"]:hover:not(:disabled,[aria-disabled="true"]) { background:var(--soft); }
+  [data-slot="button"][data-variant="secondary"]:hover:not(:disabled) { background:var(--selection-surface); }
+  [data-slot="button"][data-variant="default"]:hover:not(:disabled) {
+    background:var(--heading-ink); border-color:var(--heading-ink);
+  }
+  [data-slot="native-select"]:hover:not(:disabled) { border-color:var(--ink); }
+}
+[data-slot="button"]:active:not(:disabled,[aria-disabled="true"]) { background:var(--selection-surface); }
+[data-slot="button"][data-variant="default"]:active:not(:disabled) {
+  background:var(--heading-ink); border-color:var(--paper-50);
+}
+[data-slot="button"]:is(:disabled,[aria-disabled="true"]), [data-slot="native-select"]:disabled {
+  opacity:1; background:var(--paper-200); border-color:var(--paper-300); color:var(--paper-500);
+}
+[data-slot="button"]:is(:disabled,[aria-disabled="true"]) svg,
+[data-slot="native-select-wrapper"]:has(select:disabled) svg { color:var(--paper-500); }
+[data-slot="native-select"]:focus-visible { border-color:var(--control-edge); }
+[data-slot="native-select"][aria-invalid="true"] { border-color:var(--heading-ink); }
+[data-slot="native-select"]::selection { background:var(--selection-surface); color:var(--heading-ink); }
+:is([data-slot="button"], [data-slot="native-select"], [data-slot="tabs-trigger"], [data-slot="scroll-area-viewport"]):focus-visible {
+  outline:2px solid var(--focus-ring); outline-offset:2px; box-shadow:none;
+}
+[data-slot="tabs-trigger"] { color:var(--muted); }
+[data-slot="tabs-trigger"]:hover { color:var(--ink); }
+[data-slot="tabs-trigger"][aria-selected="true"] { color:var(--heading-ink); }
+[data-slot="tabs-trigger"][aria-selected="true"]::after { background:var(--heading-ink); }
+[data-slot="scroll-area-thumb"] { background:var(--control-edge); }
+[data-slot="scroll-area-thumb"]:active { background:var(--ink); }
+[data-slot="sheet-title"] { color:var(--heading-ink); }
+[data-slot="sheet-description"] { color:var(--muted); }
+
+@media (forced-colors: active) {
+  :focus-visible { --focus-ring: Highlight; }
+}

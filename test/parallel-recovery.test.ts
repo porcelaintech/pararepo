@@ -8,7 +8,7 @@ import { LocalRuntime } from '../src/local.ts'
 import { git } from '../src/git.ts'
 import { decodeOverview, workspaceSections } from '../ui/src/overview.ts'
 
-test('a native stop resumes every outstanding requirement once per progress state and respects waits and interrupts', async t => {
+test('native stop follows current task progress and leaves unrelated turns, waits and interrupts alone', async t => {
   const dir = mkdtempSync(join(tmpdir(),'parallel-stop-'))
   t.after(() => rmSync(dir,{recursive:true,force:true}))
   const state = join(dir,'state')
@@ -27,18 +27,25 @@ test('a native stop resumes every outstanding requirement once per progress stat
   sessions.install()
   sessions.close()
   hook('UserPromptSubmit')
-  for (const id of ['earlier','current','wait']) rt.store.createMatrix({id,title:id,sessionId:session,target:'research',repoIds:[]})
+  for (const id of ['earlier','current','parallel','wait']) rt.store.createMatrix({id,title:id,sessionId:session,target:'research',repoIds:[]})
+  for (const id of ['current','parallel'])
+    rt.store.recordActivity({matrixId:id,revision:1,sessionId:session,promptSequence:1,state:'working'})
   rt.store.recordActivity({matrixId:'wait',revision:1,sessionId:session,promptSequence:1,state:'awaiting_user',question:'Which output?'})
   const first = hook('Stop')
   assert.equal(first.decision,'block')
-  assert.match(first.reason,/"matrixId":"earlier"/)
   assert.match(first.reason,/"matrixId":"current"/)
-  assert.doesNotMatch(first.reason,/"matrixId":"wait"/)
-  rt.store.recordStage({matrixId:'earlier',revision:1,stage:'validating'})
+  assert.match(first.reason,/"matrixId":"parallel"/)
+  assert.doesNotMatch(first.reason,/"matrixId":"(?:earlier|wait)"/)
+  rt.store.recordStage({matrixId:'current',revision:1,stage:'validating'})
   assert.equal(hook('Stop',{stop_hook_active:true}).decision,'block')
   assert.equal(hook('Stop',{stop_hook_active:true}).decision,undefined)
   hook('UserPromptSubmit',{turn_id:'second'})
-  assert.equal(hook('Stop',{turn_id:'second',interrupted:true}).decision,undefined)
+  assert.deepEqual(hook('PreToolUse',{turn_id:'second',tool_name:'Bash'}),{})
+  assert.deepEqual(hook('PostToolUse',{turn_id:'second',tool_name:'Bash'}),{})
+  assert.equal(hook('Stop',{turn_id:'second'}).decision,undefined)
+  hook('UserPromptSubmit',{turn_id:'third'})
+  rt.store.recordActivity({matrixId:'current',revision:1,sessionId:session,promptSequence:3,state:'working'})
+  assert.equal(hook('Stop',{turn_id:'third',interrupted:true}).decision,undefined)
 })
 
 test('merged branch provenance needs its own receipt and a dirty fork stays in development', async t => {

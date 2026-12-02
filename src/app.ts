@@ -8,8 +8,8 @@ import type { RpcOperation, JsonSchema, RpcHandler } from './transport.ts';
 import { SessionDiscovery, type SessionAttestation } from './discovery.ts';
 import { makePeerResolver, PeerClient } from './peer.ts';
 import { strengthenProjectProfile, type RequirementCheck } from './project-profile.ts';
-import { dependencies, outputScopes, productContract } from './input-contracts.ts';
-import type { Dependency, OutputScope, ProductContract, ReleaseRequirement } from './store.ts';
+import { dependencies, outputScopes, productContract, taskDisplay } from './input-contracts.ts';
+import type { Dependency, MatrixDisplay, OutputScope, ProductContract, ReleaseRequirement } from './store.ts';
 import { isExternalHost, isHostName, type HostName } from './hosts/identity.ts';
 import { codexProjectRepository } from './hosts/codex-project.ts';
 import { GovernanceError } from './git.ts';
@@ -56,8 +56,12 @@ const checkList: JsonSchema = {
     additionalProperties: false,
   },
 };
+const closeTurnOption: JsonSchema = {
+  type: 'boolean',
+  description: 'On the final operation of a metadata-bound MCP turn, review intake and close the turn after this operation succeeds.',
+};
 const local = [
-  operation('work_end_turn', 'For a metadata-bound MCP turn call after intake review and before returning control. Follow any continuation returned, then retry.', {}, []),
+  operation('work_end_turn', 'Fallback for metadata-bound MCP turns when no delivery, wait or pause operation can close the turn. Follow any continuation returned.', {}, []),
   operation('audit', 'Inspect the original checkout for uncommitted paths alongside bound task branches, outstanding edits, submissions and authority receipts.', {repoId:text}, ['repoId'], false),
   operation(
     'baselines',
@@ -136,6 +140,7 @@ const local = [
     {
       id: text,
       title: text,
+      display: taskDisplay,
       goal: text,
       repoPaths: words,
       contract: productContract,
@@ -148,7 +153,7 @@ const local = [
   operation(
     'clarify',
     'Record one independent outcome that needs a product decision, then ask in this original chat. Use its declared outcomeId if the turn has multiple outcomes. No Matrix is created. For a decision on an existing Matrix use activity awaiting_user.',
-    { outcomeId: text, turnOutcomes: words }, [],
+    { outcomeId: text, turnOutcomes: words, closeTurn: closeTurnOption }, [],
   ),
   operation(
     'intake_review',
@@ -164,22 +169,39 @@ const local = [
   ),
   operation(
     'activity',
-    'Record the current execution of this Matrix. Use working when work starts or resumes and report planned or developing when known. Report ready_to_edit only when the implementation plan is explicitly settled and editing has not begun. Use awaiting_user with a brief shareable question before asking for a decision. When a later reply in the original conversation answers that question, resume with working and the exact waitId. Use paused only when the user explicitly pauses the work.',
+    'Record the current execution of this Matrix. Use working when work starts or resumes and report planned or developing when known. Report ready_to_edit only when the implementation plan is explicitly settled and editing has not begun. Use awaiting_user with a brief shareable question before asking for a decision. After the user answers in the original conversation, resume with working and the exact waitId. If a user-input tool returns the answer during the same turn, also set inlineReply to true. Use paused only when the user explicitly pauses the work.',
     {
+      closeTurn: closeTurnOption,
       matrixId: text,
       revision: { type: 'integer', minimum: 1 },
       state: { type: 'string', enum: ['working', 'awaiting_user', 'paused'] },
       phase: { type: 'string', enum: ['planned', 'ready_to_edit', 'developing'] },
       question: { type: 'string', minLength: 1, maxLength: 240 },
       waitId: text,
+      inlineReply: { type: 'boolean', description: 'Set to true only after the host returns a user-input answer to this wait during the current turn.' },
     },
     ['matrixId', 'revision', 'state'],
   ),
   operation(
     'exec',
-    'Run ordinary commands in the registered isolated task worktree. Supply executable and arguments as separate array elements.',
+    'Run ordinary commands in the registered isolated task worktree. Use this for task file access when the host cannot write to the returned worktree. Supply executable and arguments as separate array elements.',
     { matrixId: text, repoId: text, argv: words },
     ['matrixId', 'repoId', 'argv'],
+  ),
+  operation(
+    'resolve_conflict',
+    'List unresolved files for this Matrix’s blocked reception request. To resolve it, provide a replacement text or null (delete) for each file. Pararepo commits the resolution in the private integration worktree. Retry reception to verify and accept it.',
+    {
+      matrixId: text, repoId: text, requestId: text,
+      resolutions: { type: 'array', minItems: 1, maxItems: 128, items: {
+        type: 'object', additionalProperties: false, required: ['path', 'content'],
+        properties: {
+          path: text,
+          content: { type: ['string', 'null'], maxLength: 65536 },
+        },
+      } },
+    },
+    ['matrixId', 'repoId', 'requestId'],
   ),
   operation(
     'submit',
@@ -195,9 +217,10 @@ const local = [
   ),
   operation(
     'finish',
-    'Verify all accepted sources and obtain the real product evidence. Present the returned reply and links in the original conversation.',
+    'Verify accepted sources and obtain the real product evidence. For a metadata-bound research delivery, Pararepo commits the specified report if it is the only pending change. Present the returned reply and links in the original conversation.',
     {
       matrixId: text,
+      closeTurn: closeTurnOption,
       research: {
         type: 'object',
         properties: { repoId: text, path: text, label: text },
@@ -226,6 +249,7 @@ const local = [
       matrixId: text,
       revision: { type: 'integer', minimum: 1 },
       title: text,
+      display: taskDisplay,
       goal: text,
       dependencies, outputScopes, deliveryRequirement,
       reason: text,
@@ -311,6 +335,7 @@ export function makeApplication(
     try {
       let session = ctx.transport === 'local' ? s('sessionId') || 'local-cli' : '';
       let nativeSession: SessionAttestation | undefined;
+      let endMetadataTurn: ((review: boolean) => { ended: boolean; continuation?: string; pendingOutcomes?: string[] }) | undefined;
       let currentTurn: Pick<SessionAttestation, 'promptSequence' | 'promptEnded'> | undefined;
       if (
         ctx.transport === 'stdio' &&
@@ -330,17 +355,19 @@ export function makeApplication(
           session = bound.key;
           currentTurn = bound;
           rt.store.endPreviousTurnActivity(session, bound.promptSequence);
-          if (name === 'pararepo_work_end_turn') {
+          endMetadataTurn = review => {
             const pending = rt.pendingIntakeOutcomes(session, bound.promptSequence);
             if (pending.length) return { ended: false, pendingOutcomes: pending,
               continuation: 'Register or clarify the outstanding outcomes, then review intake before ending this turn.' };
-            const continuation = !bound.promptEnded && rt.continuation(session, bound.promptSequence, true);
+            if (review && !bound.promptEnded) rt.reviewIntakeTurn(session, bound.promptSequence);
+            const continuation = !bound.promptEnded && rt.continuation(session, bound.promptSequence);
             if (continuation) return { ended: false, continuation };
             discovery.endWorkTurn(useMetadata, bound.promptSequence);
             rt.store.endTurnActivity(session, bound.promptSequence);
             rt.endIntakeTurn(session, bound.promptSequence);
             return { ended: true };
-          }
+          };
+          if (name === 'pararepo_work_end_turn') return endMetadataTurn(false);
           if (bound.promptEnded && op.access === 'write')
             throw new RpcError('host_turn_ended', 'Continue this operation in the next Work turn.', 409);
         } else {
@@ -366,7 +393,13 @@ export function makeApplication(
           catch { process.stderr.write('Pararepo could not record the host connection status.\n'); }
         }
       }
-      if (name === 'pararepo_work_end_turn') throw new RpcError('work_turn_required', 'This operation needs a metadata-bound MCP turn.', 409);
+      if (name === 'pararepo_work_end_turn' || (args.closeTurn === true && !endMetadataTurn))
+        throw new RpcError('work_turn_required', 'This operation needs a metadata-bound MCP turn.', 409);
+      if (args.closeTurn === true && name === 'pararepo_activity' && args.state === 'working')
+        throw new RpcError('invalid_arguments', 'An activity can close the turn only when waiting for the user or pausing.', 400);
+      const withTurnClose = <T extends object>(value: T) => args.closeTurn === true && endMetadataTurn
+        ? { ...value, turn: endMetadataTurn(true) }
+        : value;
       if (name === 'pararepo_overview') return rt.overview({discoverLabels:false});
       if (name === 'pararepo_audit') return rt.repositoryAudit(s('repoId'));
       const planIntake = () => {
@@ -390,7 +423,7 @@ export function makeApplication(
         planIntake();
         if (args.outcomeId) recordIntake(s('outcomeId'), 'clarification');
         rt.waitForIntakeAnswer(session, currentTurn.promptSequence);
-        return { awaitingClarification: true };
+        return withTurnClose({ awaitingClarification: true });
       }
       if (name === 'pararepo_begin') {
         if (currentTurn && (!currentTurn.promptSequence || currentTurn.promptEnded))
@@ -398,6 +431,7 @@ export function makeApplication(
         planIntake();
         const input = {
           id: s('id'), title: s('title'), goal: s('goal'),
+          display: args.display as MatrixDisplay | undefined,
           contract: args.contract as ProductContract,
           target: args.target as 'repo_accepted' | 'research' | 'release' | undefined,
           repoPaths: args.repoPaths as string[], targetRef: s('targetRef'),
@@ -442,6 +476,10 @@ export function makeApplication(
       const routed = await peer.route(name, args, session);
       if (routed.handled) {
         if (name === 'pararepo_revise') recordIntake(s('matrixId'));
+        if (name === 'pararepo_finish' && args.closeTurn === true) {
+          recordIntake(s('matrixId'));
+          return withTurnClose(routed.value as object);
+        }
         if (projectRepository) return { ...routed.value as object, projectRepository };
         return routed.value;
       }
@@ -463,13 +501,14 @@ export function makeApplication(
           phase: args.phase as 'planned' | 'ready_to_edit' | 'developing' | undefined,
           question: s('question'),
           waitId: s('waitId'),
+          inlineReply: args.inlineReply === true,
         });
         const selected = rt.select(session, matrix.id);
         recordIntake(matrix.id);
-        return selected;
+        return withTurnClose(selected);
       }
       if (
-        args.matrixId && ['pararepo_exec', 'pararepo_add_check', 'pararepo_repair_check', 'pararepo_submit', 'pararepo_revise',
+        args.matrixId && ['pararepo_exec', 'pararepo_resolve_conflict', 'pararepo_add_check', 'pararepo_repair_check', 'pararepo_submit', 'pararepo_revise',
           'pararepo_finish', 'pararepo_release_pin'].includes(name)
       ) {
         const state = rt.store.getMatrix(s('matrixId')).activity?.state;
@@ -562,6 +601,7 @@ export function makeApplication(
           ...(args.outputScopes !== undefined && { outputScopes: args.outputScopes as OutputScope[] }),
           ...(args.deliveryRequirement !== undefined && { deliveryRequirement: args.deliveryRequirement as ReleaseRequirement }),
           ...(args.title !== undefined && { title: s('title') }),
+          ...(args.display !== undefined && { display: args.display as MatrixDisplay }),
           ...(args.goal !== undefined && { goal: s('goal') }),
         });
         recordIntake(revised.id);
@@ -594,10 +634,18 @@ export function makeApplication(
       const wf = await import('./workflow.ts');
       if (name === 'pararepo_submit') return await wf.submitTask(rt, args as any);
       if (name === 'pararepo_receive') return await wf.receiveNext(rt, { ...args, owner: session } as any);
+      if (name === 'pararepo_resolve_conflict') {
+        try {
+          return wf.resolveTaskConflict(rt, args as Parameters<typeof wf.resolveTaskConflict>[1]);
+        } catch (error) {
+          if (error instanceof GovernanceError) throw new RpcError(error.code, error.message, 409);
+          throw error;
+        }
+      }
       if (name === 'pararepo_finish') {
-        const result = await wf.finishTask(rt, args as any);
+        const result = await wf.finishTask(rt, { ...args, saveResearchReport: Boolean(endMetadataTurn) } as any);
         recordIntake(s('matrixId'));
-        return result;
+        return withTurnClose(result);
       }
       if (name === 'pararepo_external') return await wf.reviewExternal(rt, args as any);
       if (name === 'pararepo_retire') return await wf.retireTask(rt, args as any);

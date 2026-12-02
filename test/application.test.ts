@@ -298,27 +298,34 @@ test('intake keeps an unclear sibling off the board and revises exactly one clar
   const rows = () => decodeOverview(rt.overview()).matrices
     .map(m => [m.id, m.revision]).sort();
   const heading = {id:'heading', title:'Page title', goal:'Show the requested title', repoPaths:[repo],
+    display:{module:'  工作台  ',name:'页面标题'},
     contract:{scope:'Task list heading', acceptance:'Heading reads This week'}};
   const sorting = {id:'sorting', title:'Task order', goal:'Change sorting', repoPaths:[repo]};
   await call('begin', heading);
+  assert.deepEqual(rt.store.getMatrix('heading').display, {module:'工作台', name:'页面标题'});
   await assert.rejects(call('begin', sorting), /contract/);
   await call('clarify');
   assert.equal(rt.continuation(first.key, first.promptSequence), null);
   assert.deepEqual(rows(), [['heading',1]]);
   const second = prompt('sort by deadline');
-  assert.ok(rt.continuation(second.key, second.promptSequence));
+  assert.equal(rt.continuation(second.key, second.promptSequence), null);
   const contract = {scope:'Task list order', acceptance:'Earlier deadline appears first'};
   await call('begin', {...sorting, contract});
   await call('begin', {...sorting, contract});
   assert.deepEqual(rows(), [['heading',1],['sorting',1]]);
   prompt('change only the heading');
+  await assert.rejects(call('revise', {matrixId:'heading', revision:1, reason:'Empty label', display:{}}));
+  await assert.rejects(call('revise', {matrixId:'heading', revision:1, reason:'Internal label', display:{internal:'heading'}}));
   await call('revise', {matrixId:'heading', revision:1, reason:'User changed the heading',
+    display:{name:'本周标题'},
     contract:{...heading.contract, acceptance:'Heading reads Upcoming'}});
+  assert.deepEqual(rt.store.getMatrix('heading').display, {module:'工作台',name:'本周标题'});
+  assert.equal(rt.store.getMatrix('heading').title, 'Page title');
   assert.deepEqual(rows(), [['heading',2],['sorting',1]]);
   assert.deepEqual(rt.store.getMatrix('sorting').contract, contract);
 });
 
-test('native intake recovers an unregistered tool turn once without inventing a Matrix', async t => {
+test('external tool activity does not claim native turns and explicit intake remains enforced', async t => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'pararepo-intake-closeout-')));
   const repo = join(dir, 'repo');
   mkdirSync(repo);
@@ -343,7 +350,7 @@ test('native intake recovers an unregistered tool turn once without inventing a 
   ) || '{}');
   const call = (name: string, args: Record<string, unknown> = {}) => app.handler('pararepo_' + name,
     {host:'claude', sessionId, sessionToken:auth.sessionToken, ...args}, {access:'write', transport:'stdio'});
-  const tool = (turn: string, cwd = repo) => hook('PostToolUse', turn, {tool_name:'Read', cwd});
+  const tool = (turn: string, tool_name = 'Read', extra = {}) => hook('PostToolUse', turn, {tool_name, ...extra});
   const audit = () => rt.repositoryAudit(repoId).unreviewedIntake;
   const nested = join(repo, 'nested');
   mkdirSync(nested);
@@ -351,29 +358,25 @@ test('native intake recovers an unregistered tool turn once without inventing a 
 
   hook('UserPromptSubmit', 'discussion');
   tool('obsolete');
-  tool('discussion', nested);
+  tool('discussion', 'Read', {cwd:nested});
+  tool('discussion', 'Bash');
   assert.deepEqual(hook('Stop', 'discussion'), {});
   assert.deepEqual(audit(), []);
 
   hook('UserPromptSubmit', 'interrupted');
-  tool('interrupted');
+  tool('interrupted', 'mcp__github__get_repository');
   assert.deepEqual(hook('Stop', 'interrupted', {interrupted:true}), {});
   assert.deepEqual(audit(), []);
 
-  hook('UserPromptSubmit', 'research');
-  tool('research');
+  hook('UserPromptSubmit', 'unregistered tools');
+  for (const name of ['Bash', 'mcp__github__get_repository', 'Write']) {
+    const extra = {tool_name:name, tool_input:{file_path:join(repo, 'notes')}};
+    assert.deepEqual(hook('PreToolUse', 'unregistered tools', extra), {});
+    assert.deepEqual(hook('PostToolUse', 'unregistered tools', extra), {});
+  }
+  assert.deepEqual(hook('Stop', 'unregistered tools'), {});
   assert.deepEqual(audit(), []);
-  const reminder = hook('Stop', 'research');
-  assert.equal(reminder.decision, 'block');
-  assert.match(reminder.reason, /Register each missing independent outcome/);
-  assert.equal(audit().length, 1);
-  assert.equal(audit()[0].sessionId, 'claude:' + sessionId);
   assert.deepEqual(rt.store.activeMatricesForSession(auth.key), []);
-  assert.deepEqual(await call('intake_review'), {reviewed:true});
-  assert.deepEqual(audit(), []);
-  tool('research');
-  assert.deepEqual(hook('Stop', 'research'), {});
-  assert.deepEqual(hook('Stop', 'research'), {});
   await assert.rejects(call('intake_review'), /current turn/);
 
   hook('UserPromptSubmit', 'multiple outcomes');
@@ -387,22 +390,24 @@ test('native intake recovers an unregistered tool turn once without inventing a 
   await assert.rejects(call('intake_review'), /another, choose-sorting/);
   const incomplete = hook('Stop', 'multiple outcomes');
   assert.match(incomplete.reason, /Unresolved independent outcomes.*another.*choose-sorting/);
-  assert.equal(audit().length, 1);
+  assert.deepEqual(audit(), []);
+  assert.deepEqual(hook('PreToolUse', 'multiple outcomes', {tool_name:'Bash'}), {});
   await call('clarify', {outcomeId:'choose-sorting'});
   await assert.rejects(call('intake_review'), /another/);
   assert.match(hook('Stop', 'multiple outcomes').reason, /Unresolved independent outcomes.*another/);
-  await call('begin', {...first, id:'another'});
+  const another = await call('begin', {...first, id:'another'}) as Awaited<ReturnType<LocalRuntime['begin']>>;
   assert.deepEqual(await call('intake_review'), {reviewed:true});
   assert.equal(rt.store.activeMatricesForSession(auth.key).length,2);
   assert.deepEqual(hook('Stop', 'multiple outcomes'), {});
   assert.deepEqual(audit(), []);
 
-  hook('UserPromptSubmit', 'late delivery');
-  tool('late delivery');
-  assert.deepEqual(hook('Stop', 'late delivery', {pararepo_observed_end:true}), {});
-  assert.equal(audit().length, 1);
-  assert.equal(audit()[0].reminded, null);
-  assert.equal(typeof audit()[0].ended, 'string');
+  hook('UserPromptSubmit', 'unrelated later work');
+  const before = rt.store.activeMatricesForSession(auth.key).map(m => m.activity);
+  tool('unrelated later work', 'Bash');
+  tool('unrelated later work', 'Write', {tool_input:{file_path:join(another.workspaces[0].path, 'ordinary-notes')}});
+  assert.deepEqual(hook('Stop', 'unrelated later work'), {});
+  assert.deepEqual(rt.store.activeMatricesForSession(auth.key).map(m => m.activity), before);
+  assert.deepEqual(audit(), []);
 });
 
 test('an ambiguous existing repository is visible before choosing its product baseline', async () => {

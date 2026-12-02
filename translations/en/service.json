@@ -124,5 +124,30 @@
     "已完成组合验证。": "Integration verification passed. ",
     "验证环境为本机隔离环境。": "Verification ran in an isolated local environment.",
     "measurements.join('，')": "(measurements.length ? ' ' + measurements.join(', ') : '')"
+  },
+  "src/lineage-events.ts": {
+    "验证送验提交": "Verify candidate",
+    "验证集成结果": "Verify integration",
+    "绑定任务源码起点": "Task baseline recorded",
+    "固定送验提交": "Candidate pinned",
+    "送验入队，等待接收": "Queued for acceptance",
+    "撤回本次送验": "Submission withdrawn",
+    "替换本次送验": "Submission replaced",
+    "接收方领取集成请求": "Integration request claimed",
+    "释放接收席位，重新等待": "Claim released; returned to the queue",
+    "更新接收基线": "Acceptance baseline updated",
+    "更新基线后等待接收": "Queued after baseline update",
+    "集成因合并冲突受阻": "Integration blocked by a merge conflict",
+    "登记冲突解决提交": "Resolution commit recorded",
+    "冲突解决后等待接收": "Queued after conflict resolution",
+    "取得主线写入权，等待接收回执": "Mainline update reserved; awaiting receipt",
+    "登记仓库接收回执": "Acceptance receipt recorded",
+    "仓库已接收": "Accepted by repository",
+    "登记需求": "Request registered",
+    "修订需求": "Request revised"
+  },
+  "src/input-contracts.ts": {
+    "工作台": "Workbench",
+    "详情卡片": "Detail card"
   }
 }

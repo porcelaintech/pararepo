@@ -107,6 +107,36 @@ test('stdio negotiates MCP, lists tools, dispatches valid calls, reports failure
   assert.equal(messages[4].error.code, -32602);
 });
 
+test('MCP describes routine task writes without marking them read-only or preapproving higher-impact tools', async () => {
+  const routine = ['begin', 'clarify', 'intake_review', 'activity', 'submit', 'finish', 'work_end_turn'];
+  const consequential = ['exec', 'receive', 'retire', 'revoke_result', 'release_build'];
+  const operations: RpcOperation[] = [
+    {...ops[2], name: 'pararepo_context'},
+    ...[...routine, ...consequential].map(name => ({
+      ...ops[1], name: 'pararepo_' + name, exposure: 'local' as const,
+    })),
+    ops[1],
+  ];
+  const output: Buffer[] = [];
+  await runMcpStdio({
+    operations,
+    input: Readable.from([
+      '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}\n',
+      '{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n',
+    ]),
+    output: new Writable({write(chunk, _encoding, done) { output.push(chunk); done(); }}),
+    handler: () => null,
+  });
+  const [, listed] = Buffer.concat(output).toString().trim().split('\n').map(line => JSON.parse(line));
+  const annotations = Object.fromEntries(listed.result.tools.map(tool => [tool.name, tool.annotations]));
+  assert.deepEqual(annotations.pararepo_context, {readOnlyHint:true, destructiveHint:false, openWorldHint:false});
+  for (const name of routine)
+    assert.deepEqual(annotations['pararepo_' + name], {readOnlyHint:false, destructiveHint:false, openWorldHint:false}, name);
+  for (const name of consequential)
+    assert.deepEqual(annotations['pararepo_' + name], {readOnlyHint:false, destructiveHint:true, openWorldHint:false}, name);
+  assert.deepEqual(annotations.register_result, {readOnlyHint:false, destructiveHint:true, openWorldHint:true});
+});
+
 test('native MCP can finish an accepted task while another task validates', { timeout: 3000 }, async () => {
   const operations: RpcOperation[] = ['pararepo_submit', 'pararepo_receive', 'pararepo_context', 'pararepo_finish']
     .map(name => ({ ...ops[1], name, inputSchema: { type: 'object' } }));
@@ -238,7 +268,8 @@ test('a separately launched, authenticated agent reads and writes to the same TL
   const publicMode = await startServer({
     host:'localhost.', operations:ops, handler:()=>({}), overview:()=>({received:[...received]}),
     readToken, writeToken, tls:{key:await readFile(privateKey),cert:await readFile(certFile)},
-    localAgents:{list:()=>({hosts:[]}),connect:()=>{throw Error('Unexpected call');},disconnect:()=>{throw Error('Unexpected call');}},
+    localAgents:{list:()=>({hosts:[]}),connect:()=>{throw Error('Unexpected call');},disconnect:()=>{throw Error('Unexpected call');},
+      allowCodexAlways:()=>{throw Error('Unexpected call');}},
   });
   t.after(publicMode.close);
   const ca=await readFile(certFile);
@@ -254,6 +285,7 @@ test('a separately launched, authenticated agent reads and writes to the same TL
   assert.equal(await remoteStatus('/api/overview',readToken),200);
   assert.equal(await remoteStatus('/settings',writeToken),404);
   assert.equal(await remoteStatus('/api/local/agents',writeToken),404);
+  assert.equal(await remoteStatus('/api/local/agents/codex/allow-always',writeToken),404);
 });
 
 test('a real native stdio subprocess can initialize, enumerate and call tools in a single stream', async () => {
@@ -287,12 +319,14 @@ test('local settings list discoveries and perform only a confirmed same-origin h
   t.after(()=>rm(dir,{recursive:true,force:true}));
   await writeFile(join(dir,'index.html'),'<title>Pararepo Settings</title>');
   const connected = new Set<string>();
+  let approvals = 0;
   const server = await startServer({
     operations:[], handler:()=>null, overview:()=>({}), assetsDir:dir,
     localAgents:{
       list:()=>({hosts:[{id:'codex',configured:connected.has('codex')},{id:'claude',configured:connected.has('claude')}]}),
       connect:(id)=>{connected.add(id);return {id,configured:true};},
       disconnect:(id)=>{connected.delete(id);return {id,configured:false};},
+      allowCodexAlways:()=>{approvals++;return {id:'codex'};},
     },
   });
   t.after(server.close);
@@ -318,6 +352,13 @@ test('local settings list discoveries and perform only a confirmed same-origin h
   assert.equal((await get()).hosts[0].configured,false);
   assert.equal((await change('connect',server.url,initial.csrfToken)).status,200);
   assert.equal((await get()).hosts[0].configured,true);
+  assert.equal((await change('allow-always',undefined,initial.csrfToken)).status,403);
+  assert.equal((await change('allow-always',server.url,undefined)).status,403);
+  assert.equal((await change('allow-always',server.url,initial.csrfToken,{scope:'all'})).status,400);
+  assert.equal((await fetch(server.url+'/api/local/agents/claude/allow-always')).status,404);
+  assert.equal(approvals,0);
+  assert.equal((await change('allow-always',server.url,initial.csrfToken)).status,200);
+  assert.equal(approvals,1);
   assert.equal((await change('disconnect',server.url,initial.csrfToken)).status,200);
   assert.equal(connected.size,0);
 });

@@ -101,8 +101,12 @@ test('a waiting decision and a failed verification remain distinct while its sib
 test('local settings distinguish an installed configuration from observed host evidence', () => {
   const host: AgentHost = { id: 'codex', name: 'Codex', installed: true, configured: true, connected: false, status: 'awaiting_host' }
   assert.equal(hostStatusText(host), '已配置，待验证')
-  assert.deepEqual(allowedActions(host), ['disconnect'])
+  assert.deepEqual(allowedActions(host), ['allow-always', 'disconnect'])
   assert.equal(hostStatusText({ ...host, connected: true, status: 'connected' }), '已验证连通')
+  assert.deepEqual(allowedActions({ ...host, connected: true, status: 'connected' }), ['allow-always', 'disconnect'])
+  assert.deepEqual(allowedActions({ ...host, configured: false, status: 'available' }), ['connect'])
+  assert.deepEqual(allowedActions({ ...host, configured: false, status: 'partial' }), ['connect', 'disconnect'])
+  for (const id of ['claude', 'deepseek'] as const) assert.deepEqual(allowedActions({ ...host, id }), ['disconnect'])
   assert.deepEqual(allowedActions({ ...host, status: 'conflict' }), [])
   assert.deepEqual(allowedActions({ ...host, configured: false, installed: false, status: 'not_installed' }), [])
   assert.throws(() => decodeConnections({ hosts: [host] }))

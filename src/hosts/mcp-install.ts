@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
+import { isRecord } from '../transport.ts'
 import type { JsonHookHost } from './install.ts'
 
 export interface McpInstallOptions {
@@ -12,21 +13,35 @@ export interface McpInstallOptions {
   pararepoHome?: string
   homeDirectory?: string
 }
-type Config = { type?: string; command?: string; args?: string[]; env?: unknown; env_vars?: unknown; cwd?: string }
+export function matchesMcpTransport(current: unknown, options: McpInstallOptions): boolean {
+  if (!isRecord(current)) return false
+  return (current.type == null || current.type === 'stdio') && current.url == null &&
+    (current.environment_id == null || current.environment_id === 'local') &&
+    current.command === options.argv[0] && current.cwd == null &&
+    JSON.stringify(current.args ?? []) === JSON.stringify(options.argv.slice(1)) &&
+    JSON.stringify(current.env ?? {}) === JSON.stringify(options.pararepoHome ? {PARAREPO_HOME:options.pararepoHome} : {}) &&
+    (current.env_vars == null || (Array.isArray(current.env_vars) && current.env_vars.length === 0))
+}
 
-function registry(options: McpInstallOptions) {
+export function mcpHostProcess(options: McpInstallOptions) {
   const {host, executable, configDirectory, argv} = options
   if (!isAbsolute(executable) || !isAbsolute(configDirectory) || !argv.length || !isAbsolute(argv[0]) || argv.some(s => typeof s !== 'string' || s.includes('\0'))) {
     throw new Error('A trusted, absolute host executable, config directory, and MCP launcher are required')
   }
   if (options.pararepoHome && !isAbsolute(options.pararepoHome)) throw new Error('Invalid local state path')
   const home = resolve(options.homeDirectory ?? homedir())
-  const env = {...process.env, HOME: home}
+  const env: NodeJS.ProcessEnv = {...process.env, HOME: home}
   const customClaude = resolve(configDirectory) !== join(home, '.claude') || (process.env.CLAUDE_CONFIG_DIR !== undefined && resolve(process.env.CLAUDE_CONFIG_DIR) === resolve(configDirectory))
   if (host === 'codex') Object.assign(env, {CODEX_HOME:configDirectory})
   if (host === 'claude' && customClaude) Object.assign(env, {CLAUDE_CONFIG_DIR:configDirectory})
-  else if (host === 'claude') delete (env as NodeJS.ProcessEnv).CLAUDE_CONFIG_DIR
+  else if (host === 'claude') delete env.CLAUDE_CONFIG_DIR
 
+  return {cwd:home, env}
+}
+
+function registry(options: McpInstallOptions) {
+  const {host, executable, configDirectory} = options
+  const {cwd:home, env} = mcpHostProcess(options)
   function call(args: string[], allowMissing = false) {
     const result = spawnSync(executable, ['mcp', ...args], {cwd:home, env, encoding:'utf8', timeout:15000, maxBuffer:8*1024*1024})
     if (allowMissing && !result.error && result.status === 1 && !result.stdout.trim() &&
@@ -36,25 +51,22 @@ function registry(options: McpInstallOptions) {
   }
   function inspect(): 'absent' | 'present' | 'conflict' {
     if (!existsSync(configDirectory) && host === 'codex') return 'absent'
-    let current: Config | undefined
+    let current: unknown
     if (host === 'codex') {
       // Listing all servers can wait for authentication checks against unrelated remote MCPs.
       const output = call(['get', 'pararepo', '--json'], true)
       if (output === null) return 'absent'
-      const existing = JSON.parse(output) as {name:string;transport:Config;enabled?:boolean;enabled_tools?:unknown;disabled_tools?:unknown} | null
+      const existing = JSON.parse(output) as {name:string;transport:unknown;enabled?:boolean;enabled_tools?:unknown;disabled_tools?:unknown} | null
       if (existing?.name !== 'pararepo' || !existing.transport || typeof existing.transport !== 'object' || Array.isArray(existing.transport)) return 'conflict'
       if (existing.enabled===false || Array.isArray(existing.enabled_tools) || (Array.isArray(existing.disabled_tools) && existing.disabled_tools.length)) return 'conflict'
       current = existing.transport
     } else {
       // 'claude mcp get' health-checks the selected server. Inspect the documented user-scope
       // registration itself so checking a same-name conflict cannot launch another command.
-      const globalConfig = join(customClaude ? configDirectory : home, '.claude.json')
+      const globalConfig = join(env.CLAUDE_CONFIG_DIR ? configDirectory : home, '.claude.json')
       if (existsSync(globalConfig)) current = JSON.parse(readFileSync(globalConfig, 'utf8')).mcpServers?.pararepo
     }
-    const matches = current && (!current.type || current.type === 'stdio') && current.command === argv[0] &&
-      JSON.stringify(current.args ?? []) === JSON.stringify(argv.slice(1)) && !current.cwd &&
-      JSON.stringify(current.env ?? {}) === JSON.stringify(options.pararepoHome ? {PARAREPO_HOME:options.pararepoHome} : {}) && !Object.keys(current.env_vars ?? {}).length
-    return !current ? 'absent' : matches ? 'present' : 'conflict'
+    return !current ? 'absent' : matchesMcpTransport(current, options) ? 'present' : 'conflict'
   }
   return {call, inspect}
 }

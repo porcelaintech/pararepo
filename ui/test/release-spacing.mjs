@@ -218,7 +218,7 @@ try {
   assert.equal(await previousPage.getAttribute('aria-disabled'), 'true')
   assert.equal(await pager.locator('.ui-pgnc__gap').count(), 1)
   const firstPage = pager.getByRole('button', { name: '第 1 页' })
-  assert.equal(await firstPage.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0.06)')
+  assert.equal(await firstPage.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(217, 215, 210)')
   assert.equal(await firstPage.evaluate(el => el.getBoundingClientRect().height), 28)
   assert.equal(await historyRows.evaluate(el =>
     Math.abs(el.getBoundingClientRect().bottom - el.nextElementSibling.getBoundingClientRect().top) < 1), true)

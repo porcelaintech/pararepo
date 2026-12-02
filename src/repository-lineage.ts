@@ -1,9 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { sharedTaskOriginPath } from './remote-ops.ts';
+import { repositoryLineageLabels } from './lineage-labels.ts';
+import { engineeringNodes } from './lineage-events.ts';
 import { getReceipt } from './workspaces.ts';
 import type { LocalRuntime } from './local.ts';
 
-export type LineagePage = { repoId: string; before?: number; limit: number };
+import type { LineagePage } from './store.ts';
+export type { LineagePage } from './store.ts';
 type Commit = string | null;
 type Origin = { kind: 'commit'; oid: string } | { kind: 'empty' } | { kind: 'unknown' };
 const origin = (base: Commit | undefined): Origin => typeof base === 'string' ? {kind:'commit', oid:base}
@@ -13,7 +16,7 @@ export function repositoryLineage(rt: LocalRuntime, page: LineagePage) {
   const {repoId, before} = page;
   const root = rt.db.prepare('SELECT cwd,shared FROM roots WHERE id=?').get(repoId);
   if (!root) return null;
-  const view = rt.store.repositoryLineage(page);
+  const view = rt.store.repositoryLineage(page, true, repositoryLineageLabels(String(root.cwd)));
   const {active, batches} = view;
   const ids = [...new Set([...active.map(task => task.matrixId),
     ...batches.flatMap(batch => batch.members.map(task => task.matrixId))])];
@@ -48,9 +51,10 @@ export function repositoryLineage(rt: LocalRuntime, page: LineagePage) {
       if (typeof oid === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid)) submitted.set(keys.get(String(row.id))!, oid);
     }
   }
+  const {observedAt} = view;
   return {
-    repoId,
-    observedAt: new Date().toISOString(),
+    repoId, observedAt,
+    timeline: engineeringNodes(rt.home,repoId,view.history!,batches,active,observedAt),
     trustedHead: view.trustedHead,
     nextBefore: view.nextBefore,
     active: before === undefined ? active.map(({digest: _digest, claimId, ...task}) => ({

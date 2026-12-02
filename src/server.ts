@@ -21,6 +21,7 @@ export interface LocalAgentControls {
   list: () => {hosts: unknown[]} | Promise<{hosts: unknown[]}>;
   connect: (id: LocalAgentId) => unknown | Promise<unknown>;
   disconnect: (id: LocalAgentId) => unknown | Promise<unknown>;
+  allowCodexAlways: () => unknown | Promise<unknown>;
 }
 export interface ServerConfig {
   operations: readonly RpcOperation[];
@@ -253,8 +254,8 @@ export async function startServer(config: ServerConfig): Promise<{url: string; c
         sendJson(res, 200, {hosts: listing.hosts, csrfToken});
         return;
       }
-      const match = /^\/api\/local\/agents\/(codex|claude|deepseek)\/(connect|disconnect)$/.exec(rawPath);
-      if (!match) throw notFound();
+      const match = /^\/api\/local\/agents\/(codex|claude|deepseek)\/(connect|disconnect|allow-always)$/.exec(rawPath);
+      if (!match || (match[2] === 'allow-always' && match[1] !== 'codex')) throw notFound();
       if (req.method !== 'POST') throw new RpcError('method_not_allowed', 'Use POST to update an agent connection.', 405);
       const csrf = req.headers['x-pararepo-csrf'];
       if (browserOrigin !== origin.origin || typeof csrf !== 'string' || !tokenMatches(csrf, csrfToken)) {
@@ -265,7 +266,8 @@ export async function startServer(config: ServerConfig): Promise<{url: string; c
         throw new RpcError('invalid_request', 'Connection settings accept an empty JSON object.', 400);
       }
       const id = match[1] as LocalAgentId;
-      const result = match[2] === 'connect' ? await config.localAgents.connect(id) : await config.localAgents.disconnect(id);
+      const result = match[2] === 'allow-always' ? await config.localAgents.allowCodexAlways()
+        : match[2] === 'connect' ? await config.localAgents.connect(id) : await config.localAgents.disconnect(id);
       sendJson(res, 200, {result: result ?? null});
       return;
     }

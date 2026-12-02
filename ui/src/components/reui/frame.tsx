@@ -33,7 +33,7 @@ const frameVariants = cva(
       variant: {
         default: "border border-[var(--frame-border-color)] bg-clip-padding",
         inverse:
-          "[--frame-panel-bg:color-mix(in_oklch,var(--color-muted)_40%,transparent)] border border-[var(--frame-border-color)] bg-background bg-clip-padding",
+          "[--frame-panel-bg:var(--color-muted)] border border-[var(--frame-border-color)] bg-background bg-clip-padding",
         ghost: "[--frame-panel-radius:calc(var(--frame-radius)-var(--frame-px))]",
       },
       // Bars read as chrome, not a second content block: py runs 0.5/1.5/2/2.5
@@ -105,12 +105,12 @@ function FramePanel({
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-(--frame-panel-radius) border border-(--frame-panel-border-color) bg-(--frame-panel-bg) bg-clip-padding shadow-xs",
+        "relative overflow-hidden rounded-(--frame-panel-radius) border border-(--frame-panel-border-color) bg-(--frame-panel-bg) bg-clip-padding",
         /* `fit` sizes the panel to its content; otherwise it grows to fill
            the frame. */
         !fit && "grow",
-        "before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--frame-panel-radius)-1px)] before:shadow-black/5",
-        "dark:bg-clip-border dark:before:shadow-white/5",
+        "before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--frame-panel-radius)-1px)]",
+        "dark:bg-clip-border",
         "px-(--frame-panel-px) py-(--frame-panel-py)",
         className
       )}

@@ -1,46 +1,51 @@
+@import './typography.css';
+@import './color-tokens.css';
+
 :root {
   color-scheme: light;
-  --ink: #202422;
-  --muted: #626a65;
-  --line: #d8ded9;
-  --paper: #f6f7f5;
-  --surface: #fff;
-  --sidebar-paper: #f0f0ef;
-  --board-date-font: "Inter Variable", sans-serif;
-  --board-label-font: "Noto Sans SC Variable", "Inter Variable", sans-serif;
-  --mono: "Roboto Mono Variable", ui-monospace, monospace;
-  --green: #27634b;
-  --green-soft: #e7f0e9;
-  --green-dark: #204b39;
-  --soft: #f0f2ef;
-  font-family: "Inter Variable", "Noto Sans SC Variable", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-ui);
   color: var(--ink);
   background: var(--paper);
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
 }
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; min-width: 300px; }
-button, select, input { font: inherit; color: inherit; }
+body { margin: 0; min-width: 300px; font: var(--type-body); }
+button, select, input { color: inherit; }
+button { font: var(--type-control); }
+input, select { font: var(--type-body); }
 button, select, a { -webkit-tap-highlight-color: transparent; }
 button:not(:disabled), select:not(:disabled) { cursor: pointer; }
 button:disabled { cursor: default; }
-button:focus-visible, a:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
-  outline: 2px solid var(--muted); outline-offset: 3px;
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--focus-ring); outline-offset: 2px;
 }
-dialog::backdrop, .bdg-backdrop {
-  background:rgb(15 26 18 / 24%);
-  -webkit-backdrop-filter:blur(4px);
-  backdrop-filter:blur(4px);
+dialog::backdrop, .bdg-backdrop, [data-slot="sheet-overlay"] { background: transparent; }
+body:has(dialog[open], .bdg-dialog[data-open], [data-slot="sheet-overlay"][data-open]) #root {
+  background: var(--paper-200);
+  --paper: var(--paper-200);
+  --surface: var(--paper-200);
+  --sidebar-paper: var(--paper-200);
+  --soft: var(--paper-200);
+  --line: var(--paper-300);
 }
-::selection { color: var(--green-dark); background: #d5e6da; }
+/* Native modal dialogs live in the root, while Base UI portals may live outside it. */
+dialog[open], .bdg-dialog, [data-slot="sheet-content"] {
+  --paper: var(--paper-50);
+  --surface: var(--paper-50);
+  --soft: var(--paper-100);
+  --line: var(--paper-200);
+}
+::selection { color: var(--heading-ink); background: var(--selection-surface); }
 .app-header { background: var(--surface); border-bottom: 1px solid var(--line); }
 .app-header-inner { min-height:60px; padding-inline:18px; display:flex; align-items:center; }
 .product-signature, .shell-settings-link { display:inline-flex; align-items:center; }
-.product-signature { gap:9px; font-size:18px; line-height:21px; letter-spacing:-.055em; font-weight:700; }
+.product-signature { color:var(--heading-ink); gap:9px; font:var(--type-brand); letter-spacing:-.055em; }
 .product-signature svg { transform:translateY(-1px); }
-.shell-settings-link { gap:7px; min-height:36px; padding:5px 2px; color:var(--muted); text-decoration:none; font-size:13px; font-weight:500; }
-.shell-settings-link:hover { color:var(--green); }
+.shell-settings-link { gap:7px; min-height:36px; padding:5px 2px; color:var(--ink); text-decoration:none; font:var(--type-control); }
+.shell-settings-link svg { color:var(--muted); }
+.shell-settings-link:hover,.shell-settings-link[aria-current="page"] { background:var(--selection-surface); }
+.shell-settings-link[aria-current="page"] { box-shadow:inset 2px 0 var(--ink); }
 .catalog-workspace {
   --sidebar-width:clamp(210px,18.75vw,270px);
   --content-inset:clamp(24px,2.92vw,42px);
@@ -52,7 +57,7 @@ dialog::backdrop, .bdg-backdrop {
 .workspace-content { min-width:0; padding:19px 20px 32px var(--content-inset); }
 .catalog-sidebar [data-slot="tree"] { max-width:198px; }
 .catalog-heading { display:flex; align-items:center; justify-content:space-between; min-height:36px; margin-bottom:12px; }
-.catalog-heading h2 { font-size:14px; line-height:20px; font-weight:700; margin:0; }
+.catalog-heading h2 { color:var(--heading-ink); font:var(--type-section); margin:0; }
 @media (max-width:800px) {
   .catalog-workspace { display:block; }
   .catalog-sidebar { padding:12px 20px; }
@@ -61,4 +66,13 @@ dialog::backdrop, .bdg-backdrop {
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+:root { scrollbar-color: var(--control-edge) var(--paper-100); }
+input { caret-color:var(--ink); }
+[role="alert"] { color:var(--heading-ink); }
+.loading-status { color:var(--muted); }
+
+@media (forced-colors: active) {
+  :root { scrollbar-color:auto; }
 }

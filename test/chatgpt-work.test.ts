@@ -61,6 +61,7 @@ for (const portable of [false, true]) {
       });
       const [hello, response] = output.trim().split('\n').map(line=>JSON.parse(line));
       assert.match(hello.result.instructions, /pararepo_begin/);
+      assert.match(hello.result.instructions, /host and user control tool, sandbox and network permissions/);
       assert.ok(response.result, JSON.stringify(response.error));
       return JSON.parse(response.result.content[0].text);
     }
@@ -88,24 +89,56 @@ for (const portable of [false, true]) {
     const other = metadata('two','first');
     assert.equal(call('context',{},other).active.length,0);
     assert.ok(call('context',{matrixId},other).code);
-    assert.deepEqual(call('intake_review',{}),{reviewed:true});
-    const waiting = call('activity',{matrixId,revision,state:'awaiting_user',question:'Include the fixture?'});
+    assert.equal(call('activity',{matrixId,revision,state:'working',closeTurn:true}).code,'invalid_arguments');
+    const waiting = call('activity',{matrixId,revision,state:'awaiting_user',question:'Include the fixture?',closeTurn:true});
+    assert.deepEqual(waiting.turn,{ended:true});
     const {waitId} = waiting.matrix.activity;
     assert.ok(waitId);
     assert.ok(call('activity',{matrixId,revision,state:'working',waitId}).code);
     assert.deepEqual(call('work_end_turn',{}),{ended:true});
-    assert.deepEqual(call('work_end_turn',{}),{ended:true});
     assert.equal(call('activity',{matrixId,revision,state:'working',waitId}).code,'host_turn_ended');
     assert.equal(call('activity',{matrixId,revision,state:'working',waitId},second).matrix.activity.state,'working');
     assert.equal(call('context',{matrixId},first).code,'host_turn_superseded');
+    const inlineWait = call('activity', {
+      matrixId, revision, state:'awaiting_user', question:'Use the selected result?',
+    }, second).matrix.activity.waitId;
+    const reply = {matrixId, revision, state:'working', waitId:inlineWait, inlineReply:true};
+    assert.ok(call('activity', reply, other).code);
+    assert.equal(call('activity', reply, first).code, 'host_turn_superseded');
+    assert.ok(call('activity', {...reply, waitId}, second).code);
+    assert.ok(call('activity', {...reply, waitId:undefined}, second).code);
+    assert.equal(call('context', {matrixId}, second).matrix.activity.state, 'awaiting_user');
+    assert.equal(call('activity', reply, second).matrix?.activity?.state, 'working');
+    assert.equal(call('activity', reply, second).matrix?.activity?.state, 'working');
+    const nextWait = call('activity', {
+      matrixId, revision, state:'awaiting_user', question:'Use the revised result?',
+    }, second).matrix.activity.waitId;
+    assert.notEqual(nextWait, inlineWait);
+    assert.ok(call('activity', reply, second).code);
+    assert.equal(call('activity', {...reply, waitId:nextWait}, second).matrix?.activity?.state, 'working');
     writeFileSync(join(path,'report.md'),'Verified fixture\n');
-    git(path,['add','report.md']);
-    git(path,['commit','-m','Report']);
-    const delivered = call('finish',{matrixId,research:{repoId,path:'report.md'}},second);
+    assert.ok(call('finish',{matrixId,closeTurn:true},second).code);
+    const priorHead = git(path,['rev-parse','HEAD']);
+    writeFileSync(join(path,'unrelated.txt'),'Keep this edit');
+    const request = {matrixId,research:{repoId,path:'report.md'},closeTurn:true};
+    assert.ok(call('finish',request,second).code);
+    assert.equal(git(path,['rev-parse','HEAD']),priorHead);
+    assert.ok(call('finish',request,other).code);
+    assert.equal(git(path,['rev-parse','HEAD']),priorHead);
+    rmSync(join(path,'unrelated.txt'));
+    const delivered = call('finish',request,second);
     assert.equal(delivered.matrix.stage,'delivered',JSON.stringify(delivered));
+    assert.equal(git(path,['show','HEAD:report.md']),'Verified fixture');
+    assert.equal(git(path,['status','--porcelain=v1']),'');
     assert.equal(readFileSync(delivered.delivery.outputs[0].reference,'utf8'),'Verified fixture\n');
-    assert.deepEqual(call('intake_review',{},second),{reviewed:true});
-    assert.deepEqual(call('work_end_turn',{},second),{ended:true});
+    assert.deepEqual(delivered.turn,{ended:true});
+    assert.equal(call('intake_review',{},second).code,'host_turn_ended');
     assert.equal(call('overview',{}).matrices[0].stage,'delivered');
+    const third = metadata('one','third');
+    const clarification = call('clarify',{outcomeId:'first',turnOutcomes:['first','second'],closeTurn:true},third);
+    assert.equal(clarification.turn.ended,false);
+    assert.deepEqual(clarification.turn.pendingOutcomes,['second']);
+    const closed = call('clarify',{outcomeId:'second',closeTurn:true},third);
+    assert.deepEqual(closed.turn,{ended:true});
   });
 }

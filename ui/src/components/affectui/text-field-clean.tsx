@@ -298,23 +298,10 @@ function CheckIcon() {
 const css = /* css */ `
 /* Colors and motion as variables – override them on .ui-tfc (see Theming in the docs) */
 .ui-tfc {
-  --ui-tfc-title: var(--aui-ink, rgba(0, 0, 0, 0.88));
-  --ui-tfc-ink: var(--aui-ink, rgba(0, 0, 0, 0.88));
-  --ui-tfc-muted: var(--aui-muted, rgba(0, 0, 0, 0.61));
-  --ui-tfc-subtle: var(--aui-muted, rgba(0, 0, 0, 0.45));
-  --ui-tfc-faint: var(--aui-placeholder, rgba(0, 0, 0, 0.3));
-  --ui-tfc-icon: var(--aui-muted, rgba(0, 0, 0, 0.447));
-  --ui-tfc-surface: var(--aui-surface, #ffffff);
-  --ui-tfc-wash: rgba(0, 0, 0, 0.04);
-  --ui-tfc-readonly: rgba(0, 0, 0, 0.02);
-  --ui-tfc-shadow: 0 0 0 0.5px var(--aui-border, rgba(0, 0, 0, 0.08)), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --ui-tfc-shadow-hover: 0 0 0 0.5px var(--aui-border-strong, rgba(0, 0, 0, 0.13)), 0 1px 1px -1px rgba(0, 0, 0, 0.12), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
-  --ui-tfc-shadow-focus: 0 0 0 1px var(--aui-border-strong, rgba(0, 0, 0, 0.28)), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
-  --ui-tfc-danger: var(--aui-danger, #c4320a);
-  --ui-tfc-danger-edge: color-mix(in srgb, var(--aui-red, #f04438) 55%, transparent);
-  --ui-tfc-danger-edge-focus: rgba(229, 72, 77, 0.8);
-  --ui-tfc-success: var(--aui-success, #1e8a4f);
-  --ui-tfc-focus: var(--aui-focus, rgba(0, 96, 226, 0.7));
+  --ui-tfc-ink: var(--aui-ink, var(--ink));
+  --ui-tfc-muted: var(--aui-muted, var(--muted));
+  --ui-tfc-surface: var(--aui-surface, var(--surface));
+  --ui-tfc-focus: var(--aui-focus, var(--focus-ring));
   --ui-tfc-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   --h: 32px;
@@ -343,8 +330,8 @@ const css = /* css */ `
 }
 
 .ui-tfc__head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-.ui-tfc__label { min-width: 0; font-weight: 500; color: var(--ui-tfc-title); overflow-wrap: anywhere; cursor: default; }
-.ui-tfc__optional { flex: none; font-size: 12px; line-height: 16px; color: var(--ui-tfc-subtle); }
+.ui-tfc__label { min-width: 0; font-weight: 500; color: var(--ui-tfc-muted); overflow-wrap: anywhere; cursor: default; }
+.ui-tfc__optional { flex: none; font-size: 12px; line-height: 16px; color: var(--ui-tfc-muted); }
 
 /* The box: white, a hairline shadow as its edge; hover and focus only make that edge firmer */
 .ui-tfc__box {
@@ -358,19 +345,18 @@ const css = /* css */ `
   padding-inline: var(--px) calc(var(--px) - 4px);
   border-radius: var(--radius);
   background: var(--ui-tfc-surface);
-  box-shadow: var(--ui-tfc-shadow);
+  border:1px solid var(--aui-border, var(--control-edge));
   cursor: text;
-  transition: box-shadow 140ms ease, background-color 140ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease;
 }
 /* Without a button at the end, both sides sit at the same distance */
 .ui-tfc__box:not(:has(.ui-tfc__action)) { padding-inline-end: var(--px); }
-.ui-tfc__box:hover { box-shadow: var(--ui-tfc-shadow-hover); }
-.ui-tfc__box:focus-within { box-shadow: var(--ui-tfc-shadow-focus); }
-.ui-tfc[data-invalid] .ui-tfc__box { box-shadow: 0 0 0 1px var(--ui-tfc-danger-edge), 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
-.ui-tfc[data-invalid] .ui-tfc__box:focus-within { box-shadow: 0 0 0 1px var(--ui-tfc-danger-edge-focus), 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
-.ui-tfc[data-readonly] .ui-tfc__box { background: var(--ui-tfc-readonly); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08); cursor: default; }
-.ui-tfc[data-disabled] .ui-tfc__box { background: var(--ui-tfc-readonly); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06); cursor: not-allowed; }
-.ui-tfc[data-disabled] { opacity: 0.55; }
+.ui-tfc__box:hover { border-color:var(--aui-border-strong, var(--ink)); }
+.ui-tfc__box:focus-within { outline:2px solid var(--ui-tfc-focus); outline-offset:2px; }
+.ui-tfc[data-invalid] .ui-tfc__box { border:2px solid var(--heading-ink); }
+.ui-tfc[data-readonly] .ui-tfc__box { background:var(--soft); border-color:var(--paper-300); cursor:default; }
+.ui-tfc[data-disabled] .ui-tfc__box { background:var(--paper-200); border-color:var(--paper-300); cursor:not-allowed; }
+.ui-tfc[data-disabled] .ui-tfc__input { color:var(--paper-500); }
 .ui-tfc[data-invalid] .ui-tfc__box { animation: ui-tfc-nudge 320ms var(--ui-tfc-ease); }
 
 .ui-tfc__input {
@@ -391,7 +377,7 @@ const css = /* css */ `
 }
 /* Next to a prefix or suffix the value keeps at least 6em – they shrink first */
 .ui-tfc__box:has(> .ui-tfc__affix) .ui-tfc__input { flex: 1 0 6em; min-width: 6em; }
-.ui-tfc__input::placeholder { color: var(--ui-tfc-faint); opacity: 1; }
+.ui-tfc__input::placeholder { color: var(--ui-tfc-muted); opacity: 1; }
 .ui-tfc__input:disabled { cursor: not-allowed; }
 .ui-tfc__input[type="search"]::-webkit-search-cancel-button { display: none; }
 .ui-tfc__input[type="number"] { -moz-appearance: textfield; font-variant-numeric: tabular-nums; }
@@ -409,7 +395,7 @@ const css = /* css */ `
   min-width: 0;
   max-width: 70%;
   font-size: var(--fs);
-  color: var(--ui-tfc-subtle);
+  color: var(--ui-tfc-muted);
   white-space: nowrap;
   user-select: none;
   overflow: hidden;
@@ -423,7 +409,7 @@ const css = /* css */ `
 .ui-tfc__affix[data-side="start"]:dir(ltr) .ui-tfc__affix-text { direction: rtl; text-align: left; }
 .ui-tfc__affix[data-side="start"]:dir(ltr) .ui-tfc__affix-text::after { content: "\\200E"; }
 /* An icon keeps its distance */
-.ui-tfc__affix[data-side]:has(> svg) { margin: 0; color: var(--ui-tfc-icon); }
+.ui-tfc__affix[data-side]:has(> svg) { margin: 0; color: var(--ui-tfc-muted); }
 .ui-tfc__affix > svg { display: block; width: 16px; height: 16px; flex: none; }
 
 /* Clear, reveal and copy: small ghost buttons at the end */
@@ -441,7 +427,7 @@ const css = /* css */ `
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: var(--ui-tfc-icon);
+  color: var(--ui-tfc-muted);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background-color 140ms ease, color 140ms ease;
@@ -452,10 +438,10 @@ const css = /* css */ `
   .ui-tfc__action { width: 32px; height: 32px; max-width: none; max-height: none; }
   .ui-tfc__action::before { content: ""; position: absolute; inset: -4px; }
 }
-.ui-tfc__action:hover:not(:disabled) { background: var(--ui-tfc-wash); color: var(--ui-tfc-ink); }
+.ui-tfc__action:hover:not(:disabled) { background: var(--soft); color: var(--ui-tfc-ink); }
 .ui-tfc__action:focus-visible { outline: 2px solid var(--ui-tfc-focus); outline-offset: -2px; }
-.ui-tfc__action:disabled { opacity: 0.4; cursor: default; }
-.ui-tfc__action[data-copied] { color: var(--ui-tfc-success); }
+.ui-tfc__action:disabled { color:var(--paper-500); cursor:default; }
+.ui-tfc__action[data-copied] { color: var(--ui-tfc-muted); }
 .ui-tfc__action svg { display: block; }
 .ui-tfc__swap { display: grid; animation: ui-tfc-swap 280ms var(--ui-tfc-ease); }
 .ui-tfc__check { stroke-dasharray: 1; animation: ui-tfc-draw 320ms 60ms var(--ui-tfc-ease) both; }
@@ -468,13 +454,13 @@ const css = /* css */ `
   margin: 0;
   font-size: 12px;
   line-height: 16px;
-  color: var(--ui-tfc-subtle);
+  color: var(--ui-tfc-muted);
   overflow-wrap: anywhere;
   animation: ui-tfc-message 260ms var(--ui-tfc-ease);
 }
-.ui-tfc[data-invalid] .ui-tfc__message { color: var(--ui-tfc-danger); }
-.ui-tfc__count { flex: none; margin-left: auto; font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; color: var(--ui-tfc-faint); transition: color 140ms ease; }
-.ui-tfc__count[data-over] { color: var(--ui-tfc-danger); }
+.ui-tfc[data-invalid] .ui-tfc__message { color: var(--ink); }
+.ui-tfc__count { flex: none; margin-left: auto; font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; color: var(--ui-tfc-muted); transition: color 140ms ease; }
+.ui-tfc__count[data-over] { color: var(--ink); }
 .ui-tfc__sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .ui-tfc__count[data-full] { color: var(--ui-tfc-muted); }
 
@@ -504,26 +490,4 @@ const css = /* css */ `
   .ui-tfc__box { transition-duration: 1ms; }
 }
 
-/* Dark mode: follows a .dark class or data-theme="dark" on any ancestor, e.g. <html> */
-:where(.dark, [data-theme="dark"]) .ui-tfc {
-  --ui-tfc-title: var(--aui-ink, rgba(255, 255, 255, 0.92));
-  --ui-tfc-ink: var(--aui-ink, rgba(255, 255, 255, 0.9));
-  --ui-tfc-muted: var(--aui-muted, rgba(255, 255, 255, 0.62));
-  --ui-tfc-subtle: var(--aui-muted, rgba(255, 255, 255, 0.46));
-  --ui-tfc-faint: var(--aui-placeholder, rgba(255, 255, 255, 0.3));
-  --ui-tfc-icon: var(--aui-muted, rgba(255, 255, 255, 0.5));
-  --ui-tfc-surface: var(--aui-surface, #1c1c1e);
-  --ui-tfc-wash: rgba(255, 255, 255, 0.07);
-  --ui-tfc-readonly: rgba(255, 255, 255, 0.03);
-  --ui-tfc-shadow: 0 0 0 0.5px var(--aui-border, rgba(255, 255, 255, 0.14)), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
-  --ui-tfc-shadow-hover: 0 0 0 0.5px var(--aui-border-strong, rgba(255, 255, 255, 0.2)), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
-  --ui-tfc-shadow-focus: 0 0 0 1px var(--aui-border-strong, rgba(255, 255, 255, 0.3)), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
-  --ui-tfc-danger: var(--aui-danger, #ff8a7a);
-  --ui-tfc-danger-edge: color-mix(in srgb, var(--aui-red, #ff6b5f) 50%, transparent);
-  --ui-tfc-danger-edge-focus: rgba(255, 99, 105, 0.75);
-  --ui-tfc-success: var(--aui-success, #7dcf9f);
-  --ui-tfc-focus: var(--aui-focus, rgba(77, 141, 255, 0.8));
-}
-:where(.dark, [data-theme="dark"]) .ui-tfc[data-readonly] .ui-tfc__box,
-:where(.dark, [data-theme="dark"]) .ui-tfc[data-disabled] .ui-tfc__box { box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.12); }
 `;

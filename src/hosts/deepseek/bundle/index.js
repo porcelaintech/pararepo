@@ -57,7 +57,6 @@ export function apply(ctx) {
 export function attach(ctx, decide) {
   const hints = new WeakMap()
   const pending = new WeakMap()
-  const requestedBinding = new WeakMap()
   const sessions = new WeakMap()
   const turnPrompts = new WeakMap()
   function envelope(event, agent, extras = {}) {
@@ -69,23 +68,15 @@ export function attach(ctx, decide) {
     }
   }
   async function refresh(agent, result, signal) {
-    if (!result.pararepo_worktree || result.pararepo_worktree === ctx.workingDirectory.get(agent.session)) return false
+    if (!result.pararepo_worktree || result.pararepo_worktree === ctx.workingDirectory.get(agent.session)) return
     if (!isAbsolute(result.pararepo_worktree)) throw new Error('Pararepo returned an invalid workspace path')
-    const previous = ctx.workingDirectory.get(agent.session)
-    const current = await ctx.workingDirectory.set(agent, result.pararepo_worktree, signal)
-    return current !== previous
+    await ctx.workingDirectory.set(agent, result.pararepo_worktree, signal)
   }
-  async function sessionFact(agent, eventName, extra, signal, expectedMatrix) {
+  async function sessionFact(agent, eventName, extra, signal) {
     const result = await decide(envelope(eventName, agent, extra), signal)
-    if (expectedMatrix && result.pararepo_matrix !== expectedMatrix) return false
-    if (expectedMatrix === null && result.pararepo_worktree) {
-      const cwd = ctx.workingDirectory.get(agent.session)
-      if (cwd !== result.pararepo_repository && cwd !== result.pararepo_worktree) return false
-    }
-    await refresh(agent, result, signal)
     const hint = result.hookSpecificOutput?.additionalContext
     if (hint) hints.set(agent, hint)
-    return Boolean(result.pararepo_worktree)
+    return result
   }
   ctx.on('agent/created', async ({ agent, source, signal }) => {
     sessions.set(agent.session, agent)
@@ -110,7 +101,8 @@ export function attach(ctx, decide) {
     if (signal?.aborted || !turnId) return
     await pending.get(agent)
     const response = await decide(envelope('Stop', agent, {turn_id:turnId, pararepo_probe:true}), signal)
-    if (response.decision === 'block' && response.reason && !signal?.aborted)
+      .catch(() => { ctx.logger?.warn('Pararepo could not check for workflow follow-up.') })
+    if (response?.decision === 'block' && response.reason && !signal?.aborted)
       agent.steer({id:randomUUID(), role:'user', content:[{type:'text', text:response.reason}], source:{kind:'pararepo-continuation'}})
   })
   ctx.on('session/event', (session, event) => {
@@ -135,52 +127,44 @@ export function attach(ctx, decide) {
     if (section && context.agent) section.text = hints.get(context.agent) ?? ''
     return result
   })
-  ctx.on('tools/pre-execute', async (exec,next) => {
-    if (!exec.agent) return next()
-    const owned = exec.name.startsWith('mcp__pararepo__')
-    const editor = ['write','edit','apply_patch','str_replace_editor'].includes(exec.name)
-    const selects = exec.name === 'mcp__pararepo__pararepo_begin' || exec.name === 'mcp__pararepo__pararepo_context'
-    const local = editor || ['read','read_image','bash','pwsh','terminal_open'].includes(exec.name)
-    if (!owned && !local) return next()
-    // next() here advances the pre-execution middleware. It is not an acknowledgement
-    // that a preceding MCP begin/context has finished changing the authority ledger.
-    const previous = requestedBinding.get(exec.agent)
-    if ((previous || editor) && !selects) {
-      try {
-        await pending.get(exec.agent)
-        const ready = await sessionFact(exec.agent,'SessionStart',{source:'resume'},exec.signal,previous?.matrix ?? null)
-        if (ready && requestedBinding.get(exec.agent) === previous) requestedBinding.delete(exec.agent)
-      } catch { ctx.logger?.warn('Pararepo workspace binding is pending.') }
-    }
-    if (owned) {
-      try {
-        await pending.get(exec.agent)
-        const decision = await decide(envelope('PreToolUse',exec.agent,normalizeTool(exec.name,exec.arguments)),exec.signal)
-        const out = decision.hookSpecificOutput
-        if (out?.permissionDecision === 'deny') return {kind:'deny',reason:out.permissionDecisionReason}
-      } catch {
-        return {kind:'deny', reason:'Pararepo could not authenticate its own operation.'}
-      }
-    }
-    if (selects) {
-      let args = exec.arguments
-      if (typeof args === 'string') { try { args=JSON.parse(args) } catch { args={} } }
-      const matrix = exec.name.endsWith('_begin') ? args?.id : args?.matrixId
-      if (typeof matrix === 'string' && matrix) requestedBinding.set(exec.agent,{matrix})
-    }
-    const turnId = turnPrompts.get(exec.agent.session)
-    const result = await next()
-    if (result?.kind === 'deny' || result?.isError || exec.signal?.aborted) return result
+  ctx.on('tools/pre-execute', async (exec, next) => {
+    if (!exec.agent || !exec.name.startsWith('mcp__pararepo__')) return next()
     try {
-      if (local && (editor || turnId)) {
-        const observed = normalizeTool(exec.name,exec.arguments)
-        await decide(envelope('PostToolUse',exec.agent,{
-          ...observed, ...(turnId ? { turn_id:turnId } : {}),
-        }),exec.signal)
-      }
+      await pending.get(exec.agent)
+      const decision = await decide(envelope('PreToolUse', exec.agent, normalizeTool(exec.name, exec.arguments)), exec.signal)
+      const out = decision.hookSpecificOutput
+      if (out?.permissionDecision === 'deny') return {kind:'deny', reason:out.permissionDecisionReason}
     } catch {
-      ctx.logger?.warn('Pararepo could not refresh its local observation.')
+      return {kind:'deny', reason:'Pararepo could not authenticate its own operation.'}
     }
-    return result
+    return next()
   }, {prepend:true})
+  ctx.on('tools/post-execute', async (exec, result, next) => {
+    const begin = exec.name === 'mcp__pararepo__pararepo_begin'
+    if (!exec.agent || (!begin && exec.name !== 'mcp__pararepo__pararepo_context')) return next()
+    const outcome = await next()
+    if (result.isError || exec.signal?.aborted || outcome?.kind !== 'accept') return outcome
+    let args = exec.arguments
+    if (typeof args === 'string') {
+      try { args = JSON.parse(args) } catch { return outcome }
+    }
+    const matrix = begin ? args?.id : args?.matrixId
+    if (typeof matrix !== 'string' || !matrix) return outcome
+    try {
+      const binding = await sessionFact(exec.agent, 'SessionStart', {source:'resume'}, exec.signal)
+      if (binding.pararepo_matrix === matrix) await refresh(exec.agent, binding, exec.signal)
+    } catch { ctx.logger?.warn('Pararepo workspace binding is pending.') }
+    return outcome
+  })
+  ctx.on('tools/result', (exec, result) => {
+    if (!exec.agent || result.isError || exec.signal?.aborted || exec.name.startsWith('mcp__pararepo__')) return
+    const turnId = turnPrompts.get(exec.agent.session)
+    const observed = normalizeTool(exec.name, exec.arguments)
+    const editor = ['Write', 'Edit', 'apply_patch'].includes(observed.tool_name)
+    if (!turnId && !editor) return
+    void decide(envelope('PostToolUse', exec.agent, {
+      tool_name:observed.tool_name, ...(editor && {tool_input:observed.tool_input}),
+      ...(turnId ? {turn_id:turnId} : {}),
+    }), exec.signal).catch(() => ctx.logger?.warn('Pararepo could not refresh its local observation.'))
+  })
 }

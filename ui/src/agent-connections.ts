@@ -1,6 +1,6 @@
 export const hostIds = ['codex', 'claude', 'deepseek'] as const
 export type HostId = (typeof hostIds)[number]
-export type ConnectionAction = 'connect' | 'disconnect'
+export type ConnectionAction = 'connect' | 'disconnect' | 'allow-always'
 export type HostStatus = 'not_installed' | 'available' | 'partial' | 'awaiting_host' | 'connected' | 'conflict'
 const statuses: readonly string[] = ['not_installed', 'available', 'partial', 'awaiting_host', 'connected', 'conflict']
 
@@ -62,6 +62,9 @@ export async function changeConnection(host: HostId, action: ConnectionAction, c
 export function allowedActions(host: AgentHost): ConnectionAction[] {
   if (host.status === 'conflict') return []
   if (host.status === 'partial') return host.installed ? ['connect', 'disconnect'] : ['disconnect']
+  if (host.id === 'codex' && host.installed && host.configured && (host.status === 'awaiting_host' || host.status === 'connected')) {
+    return ['allow-always', 'disconnect']
+  }
   if (host.configured) return ['disconnect']
   return host.installed ? ['connect'] : []
 }

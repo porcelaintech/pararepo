@@ -83,6 +83,7 @@ test('one machine pairing automatically discovers a new authorised checkout and 
   t.after(() => peer.close());
   const session = 'codex:paid-project',
     args = { id: 'redesign', title: 'Change heading', goal: 'Read the new heading', repoPaths: [clientDir],
+      display: {module:'工作台',name:'页面标题'},
       contract: {scope:'Page heading', acceptance:'Heading shows the requested wording'} };
   await assert.rejects(peer.route('pararepo_begin', args, session), /not authorised/i);
   allowPeerSources(rt, receiverRoot);
@@ -93,6 +94,8 @@ test('one machine pairing automatically discovers a new authorised checkout and 
   rmSync(duplicate, { recursive: true });
   const begin = await peer.route('pararepo_begin', args, session);
   assert.equal(begin.handled, true);
+  assert.deepEqual((begin.value as {matrix:{display:unknown}}).matrix.display, args.display);
+  assert.deepEqual(rt.store.getMatrix(args.id).display, args.display);
   const [binding] = peer.lookup(session);
   assert.equal(rt.store.getOverview().repos.length, 1);
   assert.notEqual(binding.worktreePath, clientDir);
@@ -119,7 +122,11 @@ test('one machine pairing automatically discovers a new authorised checkout and 
   assert.equal((await peer.route('pararepo_begin', { ...args, repoPaths: [clientDir, entry] }, session)).handled, true);
   assert.equal(peer.lookup(session)[0].worktreePath, binding.worktreePath);
   await peer.route('pararepo_revise', {matrixId:args.id, revision:1, reason:'Confirmed wording',
+    display:{module:'工作台',name:'更新页头'},
     contract:{scope:'Page heading',acceptance:'Heading reads After'}}, session);
+  const context = await peer.route('pararepo_context', {matrixId:args.id}, session);
+  assert.deepEqual((context.value as {matrix:{display:unknown}}).matrix.display, {module:'工作台',name:'更新页头'});
+  assert.deepEqual(rt.store.getMatrix(args.id).display, {module:'工作台',name:'更新页头'});
   assert.equal(rt.store.getMatrix(args.id).revision, 2);
   assert.equal(rt.store.getMatrix(args.id).contract?.acceptance, 'Heading reads After');
   writeFileSync(join(binding.worktreePath, 'index.html'), '<h1>After</h1>');

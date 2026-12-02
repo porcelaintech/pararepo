@@ -42,12 +42,14 @@ test('both native JSON configurations install idempotently, preserve unrelated s
 
 test('the observer never authorizes or vetoes a host tool, and ignores unrelated tool calls',async t=>{
   const {invoke,bridge,repositoryPath}=fixture(t)
-  for(const host of ['codex','claude','deepseek'] as const){
+  for(const host of ['codex','claude','deepseek','adapter.pi'] as const){
     const unavailable:HostBridge={...bridge,register:async()=>{throw Error('unavailable')},lookup:async()=>{throw Error('unavailable')}}
     for(const tool of ['mcp__reui__get_component','Bash','apply_patch','Write','Read','other-provider']){
       const result=await invoke(host,'PreToolUse',{tool_name:tool,tool_input:{file_path:join(repositoryPath,'keep')}},unavailable)
       assert.deepEqual(result,{code:0})
       assert.deepEqual(await runHostHook(host,{hook_event_name:'PreToolUse',tool_name:tool},unavailable),{code:0})
+      assert.deepEqual(await invoke(host,'PostToolUse',{tool_name:tool,turn_id:'turn'},unavailable),{code:0})
+      assert.deepEqual(await runHostHook(host,{hook_event_name:'PostToolUse',tool_name:tool},unavailable),{code:0})
     }
   }
 })
@@ -79,6 +81,7 @@ test('the native prompt registers clear new outcomes before source inspection', 
     })
     const output = result.stdout?.hookSpecificOutput as { hookEventName: string; additionalContext: string }
     assert.equal(output.hookEventName, 'UserPromptSubmit')
+    assert.match(output.additionalContext, /host and user control tool, sandbox and network permissions/)
     assert.match(output.additionalContext, /goal and repository are already clear[^\n]*call pararepo_begin before any source inspection/)
     assert.match(output.additionalContext, /Wait for successful registration[^\n]*read-only investigations too: register those with target=research/)
     assert.match(output.additionalContext, /goal or repository is unclear[^\n]*limit pre-registration investigation[^\n]*pararepo_clarify/)

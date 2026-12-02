@@ -11,6 +11,14 @@ export const productContract: JsonSchema = {
     acceptance: { ...text, description: 'The observable result the user can use to accept this outcome.' },
   },
 };
+export const taskDisplay: JsonSchema = {
+  type: 'object', minProperties: 1, additionalProperties: false,
+  description: 'User-facing labels for the repository flow chart. Supply the labels known for this task and omit unknown ones.',
+  properties: {
+    module: { type: 'string', minLength: 1, maxLength: 60, description: 'An established product area the user recognises, for example 工作台.' },
+    name: { type: 'string', minLength: 1, maxLength: 120, description: 'A concise task label, for example 详情卡片. Keep the full requirement title in title.' },
+  },
+};
 export const dependencies: JsonSchema = {
   type: 'array',
   maxItems: 64,

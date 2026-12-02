@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
 import { inspectHostHooks, installHostHooks, uninstallHostHooks } from './install.ts'
 import { inspectHostMcp, installHostMcp, uninstallHostMcp } from './mcp-install.ts'
+import { allowCodexPararepo } from './codex-approval.ts'
 import { DeepSeekDesktopError, deepSeekDesktopMessages, inspectDeepSeekHost, installDeepSeekHost, uninstallDeepSeekHost } from './deepseek/install.ts'
 import { RpcError } from '../transport.ts'
 import { managedHosts as ids, type ManagedHost as HostName } from './identity.ts'
@@ -130,13 +131,20 @@ function inspect(id:HostName, options:HostManagerOptions): HostInfo {
   return {...initial,configured:stage==='awaiting_host'||stage==='connected',connected:stage==='connected',status:stage,detail:descriptions[stage],...(attestation?{lastSeenAt:attestation.lastSeenAt}:{})}
 }
 
-type WorkerJob = {action:'list'} | {action:'connect'|'disconnect'; id:HostName}
+type ConnectionAction = 'connect'|'disconnect'|'allow-always'
+type WorkerJob = {action:'list'} | {action:ConnectionAction; id:HostName}
 if(!isMainThread && workerData?.kind==='pararepo-host-configuration') {
   try {
     const {job,options}=workerData as {job:WorkerJob;options:HostManagerOptions}
     let value
     if(job.action==='list') value={hosts:ids.map(id=>inspect(id,options))}
-    else {
+    else if(job.action==='allow-always') {
+      const exe=binary('codex',options)
+      if(job.id!=='codex' || !exe || configuration('codex',options,exe)!=='present') {
+        throw new Error('A configured local Pararepo connection in Codex is required.')
+      }
+      value=await allowCodexPararepo(definitions('codex',options,exe).mcp)
+    } else {
       mutate(job.id,options,job.action==='connect')
       value=inspect(job.id,options)
     }
@@ -177,12 +185,12 @@ export function createHostManager(options:HostManagerOptions) {
     })
     return listing=pending
   }
-  async function change(id:string,connect:boolean) {
+  async function change<T>(id:string,action:ConnectionAction) {
     allowed(id)
     if(busy.has(id)) throw new Error('A connection change is already in progress')
     busy.add(id)
     try {
-      return await configureInWorker<HostInfo>({action:connect?'connect':'disconnect',id},options)
+      return await configureInWorker<T>({action,id},options)
     }finally{
       listing=undefined
       busy.delete(id)
@@ -190,7 +198,8 @@ export function createHostManager(options:HostManagerOptions) {
   }
   return {
     list,
-    connect:(id:string)=>change(id,true),disconnect:(id:string)=>change(id,false),
+    connect:(id:string)=>change<HostInfo>(id,'connect'),disconnect:(id:string)=>change<HostInfo>(id,'disconnect'),
+    allowCodexAlways:()=>change<{changed:boolean}>('codex','allow-always'),
     /** Internal only: call after native session authentication AND a real MCP request. */
     observeHandshake(id:string) {
       allowed(id)

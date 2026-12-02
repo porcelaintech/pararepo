@@ -193,6 +193,13 @@ export function createHttpClient(config: {url: string; token: string; timeoutMs?
 
 const supportedVersions = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
+// These steps create or reconcile task records and preserve prior source and evidence.
+// Keep commands, publication and other potentially destructive writes under host review.
+const nonDestructiveTaskWrites = new Set([
+  'pararepo_begin', 'pararepo_clarify', 'pararepo_intake_review', 'pararepo_activity',
+  'pararepo_submit', 'pararepo_finish', 'pararepo_work_end_turn',
+]);
+
 async function* inputLines(input: Readable): AsyncGenerator<string | null> {
   let pending: Buffer[] = [];
   let size = 0;
@@ -297,8 +304,13 @@ export async function runMcpStdio(config: McpConfig): Promise<void> {
       continue;
     }
     if (request.method === 'tools/list') {
-      await result({tools: [...tools.values()].map(({name, title, description, inputSchema, access}) => ({
-        name, ...(title ? {title} : {}), description, inputSchema, annotations: {readOnlyHint: access === 'read'},
+      await result({tools: [...tools.values()].map(({name, title, description, inputSchema, access, exposure}) => ({
+        name, ...(title ? {title} : {}), description, inputSchema,
+        annotations: {
+          readOnlyHint: access === 'read',
+          destructiveHint: access === 'write' && !(exposure === 'local' && nonDestructiveTaskWrites.has(name)),
+          openWorldHint: exposure !== 'local',
+        },
       }))});
       continue;
     }
@@ -318,7 +330,7 @@ export async function runMcpStdio(config: McpConfig): Promise<void> {
       await errorResponse(id, -32602, knownFailure(error).message);
       continue;
     }
-    const receiptOperation = receiptTools.has(op.name);
+    const receiptOperation = receiptTools.has(op.name) && !(op.name === 'pararepo_finish' && args.closeTurn === true);
     const laneSize = receiptOperation ? receiptPending : pending.size - receiptPending;
     if (laneSize >= 32) {
       await errorResponse(id, -32000, 'Too many pending requests on this connection. Retry after an active request completes.');

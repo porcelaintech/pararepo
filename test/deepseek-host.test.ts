@@ -23,22 +23,35 @@ test('DeepSeek retains native operation identity and exposes explicit mutation p
   assert.equal(normalizeTool('mcp__pararepo__pararepo_begin').tool_name, 'mcp__pararepo__pararepo_begin')
 })
 
-test('DeepSeek delegates native decisions and preserves tool results when observation is unavailable',async()=>{
-  const callbacks=new Map();let observations=0;const writes:string[]=[]
-  const agent={session:{id:'observer'}}
-  const ctx={on:(name:string,cb:Function)=>callbacks.set(name,cb),systemPrompt:{section:()=>{}},workingDirectory:{get:()=>'/repo'},logger:{warn:()=>{}}}
-  attach(ctx,async(evt:{hook_event_name:string})=>{observations++;if(evt.hook_event_name==='PostToolUse')throw Error('observer unavailable');return {}})
-  const send=callbacks.get('tools/pre-execute')
-  const external={agent,name:'mcp__reui__get_component',arguments:{name:'tree'}}
-  const hostOutcome={kind:'deny',reason:'host policy'}
-  assert.equal(await send(external,()=>hostOutcome),hostOutcome)
-  assert.equal(observations,0)
-  const real={kind:'success'}
-  assert.equal(await send({agent,name:'write',arguments:{file_path:'/repo/result'}},()=>{writes.push('result');return real}),real)
-  assert.deepEqual(writes,['result']);assert.equal(observations,2)
-  assert.equal(await send({agent,name:'write',arguments:{}},()=>hostOutcome),hostOutcome)
-  assert.equal(observations,3)
-})
+test('DeepSeek leaves foreign tool permissions and results with the host even when its observer is unavailable', async () => {
+  const callbacks = new Map<string, Function>();
+  const agent = {session:{id:'observer'}};
+  const ctx = {on:(name:string, cb:Function) => callbacks.set(name, cb), systemPrompt:{section:() => {}},
+    workingDirectory:{get:() => '/repo'}, logger:{warn:() => {}}};
+  const observed: Record<string, unknown>[] = [];
+  attach(ctx, async (event:Record<string, unknown>) => {
+    observed.push(event);
+    throw Error('observer unavailable');
+  });
+  const pre = callbacks.get('tools/pre-execute')!;
+  const post = callbacks.get('tools/post-execute')!;
+  const observe = callbacks.get('tools/result')!;
+  const hostOutcome = {kind:'ask', reason:'host policy'};
+  const result = {content:[]};
+  const accepted = {kind:'accept'};
+  for (const name of ['bash', 'write', 'read', 'mcp__reui__get_component']) {
+    const exec = {agent, name, arguments:{file_path:'/repo/result', command:'private arguments'}};
+    assert.equal(await pre(exec, () => hostOutcome), hostOutcome);
+    assert.equal(await post(exec, result, () => accepted), accepted);
+    assert.deepEqual(observed, []);
+  }
+  assert.equal(observe({agent, name:'write', arguments:{file_path:'/repo/result'}}, result), undefined);
+  assert.deepEqual(observed.map(event => event.hook_event_name), ['PostToolUse']);
+  assert.equal((await pre({agent, name:'mcp__pararepo__pararepo_begin', arguments:{}}, () => hostOutcome)).kind, 'deny');
+  await callbacks.get('agent/created')!({agent, source:'startup'});
+  callbacks.get('session/event')!(agent.session, {type:'user/message', data:{id:'turn', source:{kind:'user'}}});
+  assert.equal(await callbacks.get('agent/turn-stopping')!({agent}), undefined);
+});
 
 test('the DeepSeek adapter registers lifecycle callbacks without a global permission guard',()=>{
   const events:string[]=[]
@@ -60,9 +73,9 @@ test('DeepSeek reports a committed end for the actual user prompt without steeri
   event(agent.session, { type: 'user/message', data: { id: 'prompt', source: { kind: 'user' } } });
   event(agent.session, { type: 'user/message', data: { id: 'notice', source: { kind: 'system' } } });
   const result = {kind:'success'};
-  assert.equal(await callbacks.get('tools/pre-execute')!({agent, name:'read', arguments:{}}, () => result), result);
+  assert.equal(callbacks.get('tools/result')!({agent, name:'read', arguments:{}}, result), undefined);
   assert.deepEqual(observed.at(-1), {hook_event_name:'PostToolUse', session_id:'deepseek-end',
-    cwd:'/repo', turn_id:'prompt',tool_name:'Read',tool_input:{}});
+    cwd:'/repo', turn_id:'prompt',tool_name:'Read'});
   event(agent.session, { type: 'turn/end', data: { reason: { kind: 'aborted' } } });
   await wait(0);
   assert.deepEqual(observed.at(-1), { hook_event_name: 'Stop', session_id: 'deepseek-end',
@@ -211,23 +224,29 @@ test('installed DeepSeek SDK uses real Pararepo MCP to bind, edit, accept and re
   uninstallDeepSeekHost(options)
 })
 
-test('a native relative edit follows the committed binding even when pre-execute next precedes the MCP result',async()=>{
-  const callbacks=new Map<string,Function>();let cwd='/project',bound=false
-  const a={session:{id:'one'}}
-  const ctx={systemPrompt:{section:()=>{}},on:(name:string,fn:Function)=>callbacks.set(name,fn),workingDirectory:{get:()=>cwd,set:async(_a:unknown,path:string)=>(cwd=path)},logger:{warn:()=>{}}}
-  attach(ctx,async(e:{hook_event_name:string})=>e.hook_event_name==='SessionStart'&&bound?{pararepo_matrix:'animation',pararepo_repository:'/project',pararepo_worktree:'/task'}:{})
-  const pre=callbacks.get('tools/pre-execute')!
-  await pre({name:'mcp__pararepo__pararepo_begin',agent:a,arguments:{id:'animation'}},()=>undefined)
-  assert.equal(cwd,'/project')
-  bound=true // the MCP call finishes after the pre-execution chain returned
-  let editDir=''
-  await pre({name:'apply_patch',agent:a,arguments:{input:'patch'}},()=>{editDir=cwd;return {kind:'success'}})
-  assert.equal(editDir,'/task')
-  // A host that emits no pre-event for its MCP transport still observes a known project binding on edit.
-  cwd='/project'
-  await pre({name:'apply_patch',agent:a,arguments:{input:'patch'}},()=>{editDir=cwd;return {kind:'success'}})
-  assert.equal(editDir,'/task')
-  cwd='/unrelated-project'
-  await pre({name:'edit',agent:a,arguments:{file_path:'notes'}},()=>{editDir=cwd;return {kind:'success'}})
-  assert.equal(editDir,'/unrelated-project')
-})
+test('DeepSeek binds the workspace only after a successful explicit Pararepo selection', async () => {
+  const callbacks = new Map<string, Function>();
+  let cwd = '/project';
+  const agent = {session:{id:'one'}};
+  const ctx = {systemPrompt:{section:() => {}}, on:(name:string, fn:Function) => callbacks.set(name, fn),
+    workingDirectory:{get:() => cwd, set:async (_agent:unknown, path:string) => (cwd=path)}};
+  attach(ctx, async (event:{hook_event_name:string}) => event.hook_event_name === 'SessionStart'
+    ? {pararepo_matrix:'animation', pararepo_repository:'/project', pararepo_worktree:'/task'} : {});
+  const post = callbacks.get('tools/post-execute')!;
+  const pre = callbacks.get('tools/pre-execute')!;
+  const selection = {name:'mcp__pararepo__pararepo_begin', agent, arguments:{id:'animation'}};
+  const edit = {name:'apply_patch', agent, arguments:{input:'patch'}};
+  const accept = () => ({kind:'accept'});
+  assert.equal((await pre(selection, () => ({kind:'allow'}))).kind, 'allow');
+  await post(selection, {isError:true}, accept);
+  await post(selection, {}, () => ({kind:'block'}));
+  await pre(edit, () => assert.equal(cwd, '/project'));
+  await post(selection, {}, accept);
+  await pre(edit, () => assert.equal(cwd, '/task'));
+  cwd = '/another-project';
+  await callbacks.get('agent/created')!({agent, source:'resume'});
+  await pre(edit, () => assert.equal(cwd, '/another-project'));
+  const context = {name:'mcp__pararepo__pararepo_context', agent, arguments:'{"matrixId":"animation"}'};
+  await post(context, {}, accept);
+  assert.equal(cwd, '/task');
+});

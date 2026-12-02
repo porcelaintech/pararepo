@@ -10,20 +10,16 @@ Pararepo gives each native coding agent a separate Git worktree to develop and v
 
 Choose the language you want to use. Each download contains a complete installer.
 
-- [Download the English DMG](https://github.com/porcelaintech/pararepo-releases/releases/download/v0.2.0/Pararepo-0.2.0-macOS-arm64-en.dmg)
-- [Download the Chinese DMG](https://github.com/porcelaintech/pararepo-releases/releases/download/v0.2.0/Pararepo-0.2.0-macOS-arm64-zh.dmg)
+- [Download the English DMG](https://github.com/porcelaintech/pararepo-releases/releases/download/v0.2.2/Pararepo-0.2.2-macOS-arm64-en.dmg)
+- [Download the Chinese DMG](https://github.com/porcelaintech/pararepo-releases/releases/download/v0.2.2/Pararepo-0.2.2-macOS-arm64-zh.dmg)
 
-The app includes Node.js, npm, and the dashboard. Project management requires Git on your Mac. The native window and the bundled runtime share a minimum macOS version. The release notes list the system requirements and checksums. [Latest GitHub release](https://github.com/porcelaintech/pararepo-releases/releases/latest)
+The app includes Node.js, npm, and the dashboard. Project management requires Git on your Mac. The native window and the bundled runtime share a minimum macOS version. The release notes list the system requirements. [Latest GitHub release](https://github.com/porcelaintech/pararepo-releases/releases/latest)
 
 1. Open the English DMG and drag **Pararepo.app** to **Applications**. When updating or switching languages, replace the app in its existing folder, including `~/Applications` if that is where you installed it. This keeps existing agent connection paths valid and preserves your projects and settings.
 2. Eject the disk image, then open **Pararepo.app** from Applications in Finder. This build has no Apple Developer ID signature or notarization. If macOS blocks the first launch, follow **00 Installation Guide - Pararepo.pdf** inside the disk image.
 3. Open **Local connections**, select your coding agent, and follow its prompts to trust the integration or reopen the session. The page lists Pararepo's entries for this machine and checks actual calls to distinguish saved settings from a verified connection. For an older connection marked **Complete setup**, update the adapter there, then reload the host as directed.
 
-To verify the English download, put the DMG and its matching checksum file in the same directory and run the following command there. For the Chinese edition, use the filename ending in `-zh.dmg.sha256`.
-
-```sh
-shasum -a 256 -c Pararepo-0.2.0-macOS-arm64-en.dmg.sha256
-```
+To use one Pararepo approval across Codex chats for the same user, choose **Always allow** on the Codex row in **Local connections**. This covers the connection’s read and write tools. Individual tool rules take precedence. The Always Allow button in a Codex tool prompt saves a choice for that tool. To restore the Codex default, remove `default_tools_approval_mode` from `[mcp_servers.pararepo]` in your user `~/.codex/config.toml` and reload the MCP configuration. With a custom `CODEX_HOME`, use the config file in that directory. [Codex MCP settings](https://developers.openai.com/codex/mcp/)
 
 The installed command-line entry point is `Contents/Resources/app/bin/pararepo` inside the app. Pararepo stores its ledger and workspaces under `~/.pararepo` by default. Set `PARAREPO_HOME` to use a separate location. The launcher log is at `~/Library/Application Support/Pararepo/launcher/dashboard.log`.
 
@@ -73,7 +69,7 @@ The client can provide the following JSON in `tools/call.params._meta` with loca
 
 Keep the integration's `issuer` stable through product renames. Reconnecting reuses the session ID. A new user turn gets a new turn ID. Clients can also send `issuer`, `sessionId`, and `turnId` directly. Namespaced clients can pair fields such as `org.example.agent/thread_id` and `org.example.agent/turn_id` without registering a vendor name. For unprefixed fields without an issuer, the MCP initialization field `clientInfo.name` supplies the namespace and should remain stable across updates. Existing Work and OpenAI session and turn fields keep their ledger identities, and previously issued native session credentials retain their task bindings.
 
-The MCP service supplies registration instructions during initialization. Call `pararepo_begin` for a clear new task and `pararepo_context` to resume an existing one. For metadata-bound turns, call `pararepo_work_end_turn` before delivering the result or waiting for the user. The service needs access to the project ledger. Identifying the user's turn requires session metadata or a verified native binding in addition to a tool request ID.
+The MCP service supplies registration instructions during initialization. Call `pararepo_begin` for a clear new task and `pararepo_context` to resume an existing one. For metadata-bound turns, pass `closeTurn: true` on the final delivery, clarification, or waiting or paused activity call. Keep the turn open while using a user-input tool to collect an inline reply. The result reports whether intake is complete and whether the turn has closed. Use a separate intake review and `pararepo_work_end_turn` when no final operation can close the turn. The service needs access to the project ledger. Identifying the user's turn requires session metadata or a verified native binding in addition to a tool request ID.
 
 ## Work across two machines
 
@@ -103,6 +99,8 @@ For live frontend development, run `npm ci --prefix ui` once, then `npm run dev`
 A local repository owner can enable automatic reception with `pararepo auto-receive REPO_ID on`. The local service picks up ready requests and resumes scanning after restart. Use `off` to stop future automatic claims. Both modes use the same reception receipts, conflict worktrees, and recovery process.
 
 ## Build a macOS installer
+
+For signed and notarized in-app updates, see [Publishing macOS updates](packaging/UPDATES.md).
 
 Use an Apple Silicon Mac with Xcode Command Line Tools and an arm64 macOS Node.js distribution containing `bin/node`, npm, and the original licenses. Commit your source changes and start from a clean Git checkout with the locked UI dependencies available in the local offline npm cache. Passing a language makes the packager build that edition's interface offline from the pinned commit.
 

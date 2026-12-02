@@ -85,11 +85,20 @@ try {
   assert.equal(await board.getByRole('button', {name:/发布确认/}).count(),0)
   const answers = board.getByRole('button', {name:'等你确认 1',exact:true})
   const pending = board.getByRole('button', {name:'其他待处理需求',exact:true})
-  await checkHover(answers)
+  await answers.hover()
+  assert.deepEqual(await answers.evaluate(async node => {
+    await Promise.all(node.getAnimations().map(animation => animation.finished))
+    const style = getComputedStyle(node)
+    return [style.color, style.backgroundColor, style.textDecorationThickness]
+  }), ['rgb(68, 89, 65)', 'rgb(243, 241, 236)', '2px'])
   await checkHover(pending)
   await answers.click()
   const back = board.getByRole('button', {name:'返回总览',exact:true})
   assert.equal(await back.getAttribute('aria-pressed'), 'true')
+  assert.equal(await back.evaluate(async node => {
+    await Promise.all(node.getAnimations().map(animation => animation.finished))
+    return getComputedStyle(node).color
+  }), 'rgb(60, 58, 54)')
   assert.equal(await live.count(), 0)
   await board.getByRole('button', {name:/发布确认/}).waitFor()
   await checkHover(back)
@@ -113,7 +122,7 @@ try {
   assert.equal(await summaryTask.locator('.board-station').count(),4)
   const overviewPosition = await summaryTask.locator('.board-marker').evaluate(dot => dot.style.left)
   const allNav = page.getByRole('button', {name:'全部仓库',exact:true})
-  await checkHover(allNav)
+  assert.equal(await allNav.evaluate(node => getComputedStyle(node).backgroundColor),'rgb(217, 215, 210)')
   assert.equal(await allNav.getAttribute('data-slot'),'button')
   assert.equal(await allNav.evaluate(node => getComputedStyle(node).borderTopColor),'rgba(0, 0, 0, 0)')
   await queued.press('Enter')
@@ -126,7 +135,8 @@ try {
   await dialog.getByText('按月份搜索账单记录',{exact:true}).waitFor()
   assert.equal(await page.locator('.bdg-dialog:visible').count(),1)
   assert.equal(await dialog.locator('[data-slot=frame], [data-slot=card], [role=dialog]').count(),0)
-  assert.equal(await page.locator('.bdg-backdrop').evaluate(node => getComputedStyle(node).backdropFilter),'blur(4px)')
+  assert.equal(await page.locator('.bdg-dialog').evaluate(node => getComputedStyle(node).backgroundColor),'rgb(243, 241, 236)')
+  assert.equal(await page.locator('.app-header').evaluate(node => getComputedStyle(node).backgroundColor),'rgb(217, 215, 210)')
   for (const [width,height] of [[320,340],[1440,900]]) {
     await page.setViewportSize({width,height})
     const box = await dialog.boundingBox()
